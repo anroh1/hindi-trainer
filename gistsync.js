@@ -73,7 +73,9 @@ function openDlg(){let d=document.getElementById('gjdlg');if(d)d.remove();const 
 const _w=setInterval(()=>{if(typeof syncWarn==='function'&&typeof renderNext==='function'){clearInterval(_w);patchWarn()}},100);setTimeout(()=>clearInterval(_w),20000);
 function patchWarn(){{const orig=syncWarn;syncWarn=function(){if(syncState!=='local')return orig();
   return on()?`<div class="fb ok" role="status"><h4>Sync is on</h4><p style="margin:.3em 0">This device couldn't reach GitHub just now. Your progress is saved here and will sync automatically when you're back online.</p></div>`
-   :`<div class="fb ok" role="status"><h4>Sync is off on this device</h4><p style="margin:.3em 0">Progress is saved here and works with no internet. To keep your phone and laptop in step, turn on sync (once per device).</p><button type="button" class="btn go" onclick="hnSync.openDlg()">Sync settings</button></div>`};if(!cur)renderNext()}}
+   :localStorage.getItem(CFG_KEY+'-hide')?'':`<div class="fb ok" role="status" style="position:relative"><button type="button" aria-label="Hide this" title="Hide this (Sync settings stays in the footer)" onclick="hnSync.hide()" style="position:absolute;top:6px;right:8px;background:none;border:0;color:inherit;font-size:22px;line-height:1;cursor:pointer;padding:4px 8px;min-height:0">×</button><h4 style="padding-right:28px">Sync is off on this device</h4><p style="margin:.3em 0">Progress is saved here and works with no internet. To keep your phone and laptop in step, turn on sync (once per device).</p><button type="button" class="btn go" onclick="hnSync.openDlg()">Sync settings</button><p class="note" style="margin:.5em 0 0">You can always find this later under "Sync settings" at the bottom of the page.</p></div>`};if(!cur)renderNext()}}
 document.addEventListener('DOMContentLoaded',()=>{footer();setTimeout(()=>{if(!on())syncMsg('Sync is off: progress is saved on this device only. Tap "Sync settings" to sync with your other devices.')},1500)});
-window.hnSync={resync,cfg,openDlg};
+// dismissing the sync-off panel is remembered on this device (turning sync on or off later doesn't bring it back)
+function hide(){localStorage.setItem(CFG_KEY+'-hide','1');if(!cur)renderNext()}
+window.hnSync={resync,cfg,openDlg,hide};
 })();
