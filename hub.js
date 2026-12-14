@@ -1,0 +1,47 @@
+// Master screen: pick a course, then load lib.js + courses/<id>.js + engine.js for it.
+// COURSES is written into index.html by build.py. Switching to another course reloads the page,
+// because each course's code defines the same globals (T, STR, DAYS, VZ.*).
+const HUB=(()=>{
+const PICK='trainer-hub-course',DAY=864e5,$h=s=>document.querySelector(s);
+const ls={get(k){try{const v=localStorage.getItem(k);if(v!=null)return v}catch(e){}try{return sessionStorage.getItem(k)}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch(e){}try{sessionStorage.setItem(k,v)}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const byId=Object.fromEntries(COURSES.map(c=>[c.id,c]));
+const when=iso=>{const d=new Date(iso);return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+const remote={};let loaded=null;
+function stateOf(c){let l=null;try{l=JSON.parse(localStorage.getItem(c.key)||'null')}catch(e){}
+  const r=remote[c.id];return r&&(!l||(r.updated||0)>=(l.updated||0))?r:l}
+function summary(c,S){let n=0,due=0;const now=Date.now();
+  for(const x of Object.values(S&&S.t||{}))if(x.st==='learned'){n++;const iv=(c.ivl||1)*2**(Math.max(0,x.rep||0)-1);if((x.mem||0)*.5**((now-(x.last||0))/DAY/iv)<.5)due++}
+  return {n,due}}
+function card(c,next){const d=new Date(c.exam)-Date.now(),past=d<=0;
+  const w=!c.exam?(c.pace?esc(c.pace):`${esc(c.what)} date to be confirmed`):past?`${esc(c.what)} was <b>${when(c.exam)}</b>`:`${esc(c.what)} <b>${when(c.exam)}</b> · in ${Math.ceil(d/DAY)} d`;
+  const head=`<span class="code">${esc(c.code)}</span><span class="nm">${esc(c.name)}</span><span class="when">${w}</span>`;
+  if(c.planned)return `<button class="cc" disabled>${head}<span class="ft"><span>Not built yet: ask Claude Code to build its trainer</span></span></button>`;
+  const s=summary(c,stateOf(c)),pct=c.total?Math.round(s.n/c.total*100):0;
+  return `<button class="cc${c===next?' next':''}" data-c="${c.id}">${c===next?'<span class="tag">Next exam</span>':''}${head}<div class="ubar" aria-hidden="true"><i style="width:${pct}%"></i></div><span class="ft"><span>${s.n} of ${c.total} topics mastered</span><span>${s.due?s.due+' review'+(s.due>1?'s':'')+' due':loaded===c.id?'Open now':''}</span></span></button>`}
+function render(){const now=Date.now(),t=c=>c.exam?new Date(c.exam).getTime():9e15;
+  const list=[...COURSES].sort((a,b)=>(t(a)<=now)-(t(b)<=now)||t(a)-t(b)),next=list.find(c=>!c.planned&&c.exam&&t(c)>now);
+  $h('#hub').innerHTML=`<h2>Your courses</h2><p class="note">Pick a course to revise. Each keeps its own progress, synced to your account, and all of them share one engine.</p><div class="cgrid">${list.map(c=>card(c,next)).join('')}</div>`}
+function load(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(src);document.body.appendChild(s)})}
+async function start(id){loaded=id;ls.set(PICK,id);document.body.classList.remove('hubonly');
+  try{await load('lib.js');await load(byId[id].file);await load('engine.js')}
+  catch(src){document.body.classList.add('hubonly');showHub();$h('#hub').insertAdjacentHTML('afterbegin',`<div class="fb no" role="alert">Couldn't load ${esc(src)}. Reload the page to try again.</div>`)}}
+function open(id){if(loaded===id){location.hash='learn';return}
+  ls.set(PICK,id);if(!loaded){location.replace('#learn');start(id);return}
+  location.hash='learn';location.reload();
+  setTimeout(()=>{const n=$h('#hub .note');if(n)n.innerHTML='<b>Reload the page to open the course you picked.</b>'},1500)}
+function showHub(){for(const m of document.querySelectorAll('body>main,#v-map'))m.hidden=m.id!=='v-courses';render()}
+$h('#hub').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)open(b.dataset.c)});
+$h('#theme').addEventListener('click',()=>{if(loaded)return;const d=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=d?'light':'dark';ls.set('trainer-hub-theme',d?'light':'dark');$h('#theme').textContent=d?'☾':'☀︎'});
+{const th=ls.get('trainer-hub-theme');if(th){document.documentElement.dataset.theme=th;$h('#theme').textContent=th==='light'?'☾':'☀︎'}}
+// progress for the cards, from each course's db doc
+(async()=>{try{if(!window.claude||!window.claude.use)return;const db=await window.claude.use('db');if(!db)return;
+  await Promise.all(COURSES.filter(c=>!c.planned).map(async c=>{try{const s=await db.doc(c.doc).get();const r=s.exists?s.data():null;if(r&&r.state)remote[c.id]=r.state}catch(e){}}));
+  if(!$h('#v-courses').hidden)render()}catch(e){}})();
+// boot: #<course-id> opens that course; otherwise the last one picked; otherwise this screen
+const h=location.hash.slice(1),ok=id=>byId[id]&&!byId[id].planned;
+let pick=typeof SOLO!=='undefined'?COURSES[0].id:ok(h)?h:null;if(!pick&&h!=='courses'&&ok(ls.get(PICK)))pick=ls.get(PICK);
+if(pick){if(pick===h||(typeof SOLO!=='undefined'&&(!h||h==='courses')))location.replace('#learn');start(pick)}else{document.body.classList.add('hubonly');showHub()}
+return {render,open};
+})();
