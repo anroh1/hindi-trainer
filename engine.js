@@ -73,13 +73,15 @@ const cool=id=>{const s=S.t[id];return s&&s.st==='failed'&&Date.now()-s.failAt<3
 let db=null,dirty=false,writing=false,stimer=null;
 const syncMsg=x=>{$('#sync').textContent=x};let syncState='pending';
 const offline=x=>{syncState='local';syncMsg(x);if(!cur)renderNext()};
-function normalize(x){const s=fresh();if(x&&typeof x==='object')for(const k of Object.keys(s))if(k in x)s[k]=x[k];for(const id of Object.keys(s.t))if(!TOP[id])delete s.t[id];return deflateXP(s)}
+function normalize(x){const s=fresh();if(x&&typeof x==='object')for(const k of Object.keys(s))if(k in x)s[k]=x[k];for(const id of Object.keys(s.t))if(!TOP[id])delete s.t[id];splitCarry(s);return deflateXP(s)}
+// A course that splits a topic into several lessons lists the new ids in TSPLIT {old:[new…]} with TSPLIT_AT {old:ms}: a topic mastered before the split counts its new lessons as mastered too (once; they then live their own lives).
+function splitCarry(s){if(typeof TSPLIT==='undefined')return;for(const [id,parts] of Object.entries(TSPLIT)){const x=s.t[id];if(!x||x.st!=='learned'||(x.last||0)>=((typeof TSPLIT_AT!=='undefined'&&TSPLIT_AT[id])||0))continue;for(const p of parts)if(TOP[p]&&!s.t[p])s.t[p]=JSON.parse(JSON.stringify(x))}}
 // XP rules v2 (14 Dec 2026): a lesson pays XP.lessonPart per part, however many questions it took. Older history paid 1 per right answer,
 // so each lesson attempt's question XP is trimmed to that allowance. Running it again changes nothing, so every device and every merge can apply it.
 function deflateXP(y){if(!y||!Array.isArray(y.log))return y;const L=y.log,nextT={},term=[],used={};let cut=0,copied=false;
   for(let i=L.length-1;i>=0;i--){const l=L[i];if(l.k==='lesson'||l.k==='lessonfail'||l.k==='review')nextT[l.id]=[l.k,i];else if(l.k==='q')term[i]=nextT[l.id]||['open',-1]}
   for(let i=0;i<L.length;i++){const l=L[i];if(l.k!=='q'||!TOP[l.id]||!term[i]||term[i][0]==='review')continue;
-    const key=l.id+'|'+term[i][1],allow=XP.lessonPart*TOP[l.id].kp.length,have=used[key]||0,keep=Math.max(0,Math.min(l.xp||0,allow-have));used[key]=have+keep;
+    const key=l.id+'|'+term[i][1],allow=XP.lessonPart*(TOP[l.id].kp0||TOP[l.id].kp.length),have=used[key]||0,keep=Math.max(0,Math.min(l.xp||0,allow-have));used[key]=have+keep;
     if(keep!==(l.xp||0)){if(!copied){y.log=L.map(e=>({...e}));copied=true}y.log[i].xp=keep;cut+=(l.xp||0)-keep}}
   const sum=y.log.reduce((a,l)=>a+(l.xp||0),0);
   if((y.xpv||0)<2){y.xp=y.log.length<500?sum:Math.max(sum,(y.xp||0)-cut);y.xpv=2}else if(y.log.length<500)y.xp=sum;return y}
