@@ -75,7 +75,9 @@ const syncMsg=x=>{$('#sync').textContent=x};let syncState='pending';
 const offline=x=>{syncState='local';syncMsg(x);if(!cur)renderNext()};
 function normalize(x){const s=fresh();if(x&&typeof x==='object')for(const k of Object.keys(s))if(k in x)s[k]=x[k];for(const id of Object.keys(s.t))if(!TOP[id])delete s.t[id];splitCarry(s);return deflateXP(s)}
 // A course that splits a topic into several lessons lists the new ids in TSPLIT {old:[new…]} with TSPLIT_AT {old:ms}: a topic mastered before the split counts its new lessons as mastered too (once; they then live their own lives).
-function splitCarry(s){if(typeof TSPLIT==='undefined')return;for(const [id,parts] of Object.entries(TSPLIT)){const x=s.t[id];if(!x||x.st!=='learned'||(x.last||0)>=((typeof TSPLIT_AT!=='undefined'&&TSPLIT_AT[id])||0))continue;for(const p of parts)if(TOP[p]&&!s.t[p])s.t[p]=JSON.parse(JSON.stringify(x))}}
+function splitCarry(s){// TCARRY: [from,to,at] = a lesson finished before `at` also counts its piece that became lesson `to`
+  if(typeof TCARRY!=='undefined')for(const [f,p,at] of TCARRY){const x=s.t[f];if(x&&x.st==='learned'&&(x.last||0)<at&&TOP[p]&&!s.t[p])s.t[p]=JSON.parse(JSON.stringify(x))}
+  if(typeof TSPLIT==='undefined')return;for(const [id,parts] of Object.entries(TSPLIT)){const x=s.t[id];if(!x||x.st!=='learned'||(x.last||0)>=((typeof TSPLIT_AT!=='undefined'&&TSPLIT_AT[id])||0))continue;for(const p of parts)if(TOP[p]&&!s.t[p])s.t[p]=JSON.parse(JSON.stringify(x))}}
 // XP rules v2 (14 Dec 2026): a lesson pays XP.lessonPart per part, however many questions it took. Older history paid 1 per right answer,
 // so each lesson attempt's question XP is trimmed to that allowance. Running it again changes nothing, so every device and every merge can apply it.
 function deflateXP(y){if(!y||!Array.isArray(y.log))return y;const L=y.log,nextT={},term=[],used={};let cut=0,copied=false;
