@@ -37,3 +37,20 @@ function ok1(q,raw){
 function grade(q,raw){if(q.kind==='multi'){const r=q.parts.map((p,i)=>ok1(p,(raw||[])[i]));return {ok:r.every(Boolean),parts:r}}return {ok:ok1(q,raw)}}
 
 const VZ={};
+
+// Lesson size cap: split any topic whose best case (items × cover per coverage part, 2 per "two right in a row" part) is
+// over `cap` into the fewest lessons of ≤ cap, as evenly as possible, keeping parts in order. The first lesson keeps the
+// topic's id (so progress stays with it); later ones get id_2, id_3… Anything built on the topic now builds on its last
+// lesson. TS/TA (the course's TSPLIT/TSPLIT_AT) record the new ids so the engine copies over progress made before `at`.
+function capSplit(T,cap,at,TS,TA){const cost=k=>{const it=k.items||(k.g&&k.g.items);return it?it.length*(k.cover??(k.g&&k.g.cover)??2):2},last={};
+ // a single coverage part over the cap is first cut into equal runs of its items, e.g. 12 letter pairs → 6 + 6
+ const cut=k=>{const it=k.items,cv=k.cover??2;if(!it||!k.gi||it.length*cv<=cap)return [k];const m=Math.ceil(it.length*cv/cap),sz=Math.ceil(it.length/m),out=[];
+   for(let j=0;j<it.length;j+=sz){const sub=it.slice(j,j+sz);out.push({...k,n:`${k.n} (${out.length+1} of ${m})`,items:sub,g:()=>k.gi(pick(sub),R(0,cv))})}return out};
+ for(let i=0;i<T.length;i++){let t=T[i];if(t.kp.some(k=>cost(k)>cap)){t=T[i]={...t,kp0:t.kp0||t.kp.length,kp:t.kp.flatMap(cut)}}const c=t.kp.map(cost);if(c.reduce((a,b)=>a+b,0)<=cap)continue;
+  let best=null;for(let n=2;n<=c.length&&!best;n++){const go=(j,left,cur)=>{if(left===1){const r=[...cur,c.length];const sz=r.map((e,x)=>c.slice(x?r[x-1]:0,e).reduce((a,b)=>a+b,0));
+     if(Math.max(...sz)<=cap&&(!best||Math.max(...sz)<best.m))best={r,m:Math.max(...sz)};return}for(let e=j+1;e<=c.length-left+1;e++)go(e,left-1,[...cur,e])};go(0,n,[])}
+  if(!best)continue;const parts=best.r.map((e,x)=>t.kp.slice(x?best.r[x-1]:0,e)),ids=parts.map((_,x)=>x?t.id+'_'+(x+1):t.id);
+  const L=parts.map((kp,x)=>({...t,id:ids[x],n:t.n+' · '+kp[0].n,kp,pre:x?[ids[x-1]]:t.pre,enc:x?{[ids[x-1]]:.5}:t.enc,chk:x===parts.length-1?t.chk:undefined,kp0:x?undefined:t.kp0||t.kp.length}));
+  T.splice(i,1,...L);i+=L.length-1;last[t.id]=ids[ids.length-1];TS[t.id]=ids.slice(1);TA[t.id]=at}
+ const m=id=>last[id]||id;for(const t of T){t.pre=t.pre.map(m);const e={};for(const[k,v]of Object.entries(t.enc||{}))e[m(k)]=Math.max(e[m(k)]||0,v);t.enc=e}
+ return id=>[id,...(TS[id]||[])]}
