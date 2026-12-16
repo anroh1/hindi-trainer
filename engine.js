@@ -164,7 +164,7 @@ function taskList(){const t=Date.now();NT=nextTask();
 const lessonXP=id=>XP.lessonDone+XP.lessonPart*TOP[id].kp.length;
 const xpEst=l=>l.type==='lesson'?lessonXP(l.id):l.type==='review'?XP.reviewQ*REV_NEED+XP.reviewPass:XP.quizQ*QUIZ_N;
 function taskCard(l){const tp=l.id?TOP[l.id]:null,lab={review:'Review',lesson:'Lesson',quiz:'Quiz'}[l.type],fail=tp&&S.t[l.id]?.st==='failed';
-  let bar='';if(l.type==='review'){const mm=Math.round(clamp(memNow(l.id),0,1)*100);bar=`<span class="pbar"><i style="width:${mm}%"></i></span><span class="pnum">${mm}%</span>`}
+  const bar=''; // v2.9: no memory bar on review cards (it read as a half-done review)
   return `<button class="task" data-a="task" data-t="${l.type}" data-id="${l.id||''}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${l.type==='quiz'?'◷':'🔓'}</span>${lab}</span><span class="tx">${xpEst(l)} XP</span></span>${tp?`<span class="tsub">${STR[tp.s]}</span><span class="tname">${tp.n}</span>`:'<span class="tname">Timed mixed quiz on everything you\'ve learned</span>'}${bar?`<span class="prow">${bar}</span>`:''}${fail?'<span class="note">Paused earlier; second attempts usually pass.</span>':''}${l.type==='lesson'&&S.t[l.id]?.ev>0?`<span class="note">${Math.round(S.t[l.id].ev*100)}% already shown in placement or the mock test</span>`:''}</button>`}
 function histHTML(){const items=[],pend={};for(const l of S.log){if(l.k==='q'){pend[l.id]=(pend[l.id]||0)+(l.xp||0);continue}
     if(l.k==='diag'){const p=items[items.length-1];if(p&&p.k==='diag'&&dk(p.t)===dk(l.t)){p.n++;p.xp+=l.xp||0;p.t=l.t;continue}items.push({t:l.t,k:'diag',n:1,xp:l.xp||0});continue}
