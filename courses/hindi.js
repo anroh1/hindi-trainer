@@ -683,6 +683,14 @@ const T=[
 ];
 // lesson size cap: a lesson whose best case is over 20 questions is split into parts (same rule as the Gujarati app).
 // Progress on a lesson finished before the split carries over to its new parts.
+// v1.3 (user's rule): a lesson only opens once you can read every letter it shows. Measured by generating each lesson's
+// questions and mapping every Devanagari character to the script lesson that teaches it (letters R1–R1e, vowel signs R2,
+// nasal signs R2b, joined letters R2c, the dot underneath R2e); only the extra prerequisites are listed. Re-measure with
+// scratch need2.js after adding words with new letters. T is then re-sorted so every lesson comes after its prerequisites.
+const HN_SCRIPT={c1p:['r2b','r2c'],l2:['r2b','r2c'],s2:['r2b','r2c'],
+ ...Object.fromEntries('c1 c2 c3 c3b c3c c4 c4b c4c c5 c6 c7 r3a r3b r3d r3e r3f r3g r3 r4 r5 r6 w1 l1 w4 l3 l4 l5 s1 s3 s4 s5 s6'.split(' ').map(id=>[id,['r2e']]))};
+for(const t of T)if(HN_SCRIPT[t.id])t.pre=[...new Set([...t.pre,...HN_SCRIPT[t.id]])];
+{const done=new Set(),out=[],left=[...T];while(left.length){const i=left.findIndex(t=>t.pre.every(p=>done.has(p)));if(i<0)throw Error('prerequisite cycle');const [t]=left.splice(i,1);out.push(t);done.add(t.id)}T.splice(0,T.length,...out)}
 // v1.2: the letter lessons' "mixed" parts became lessons of their own (R1d's flap part too); finished lessons keep them
 const TCARRY=[['r1_2','r1_3',1797352270104],['r1b_2','r1b_3',1797352270104],['r1c_2','r1c_3',1797352270104],['r1d_2','r1d_3',1797352270104],['r1d','r1d_2',1797352270104]];
 const HN_CAP=20,TSPLIT={},TSPLIT_AT={},HN_PARTS=capSplit(T,HN_CAP,1797351893242,TSPLIT,TSPLIT_AT);
