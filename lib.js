@@ -51,7 +51,11 @@ function capSplit(T,cap,at,TS,TA){const cost=k=>{const it=k.items||(k.g&&k.g.ite
   let best=sep?{r:c.map((_,j)=>j+1)}:null;for(let n=2;n<=c.length&&!best;n++){const go=(j,left,cur)=>{if(left===1){const r=[...cur,c.length];const sz=r.map((e,x)=>c.slice(x?r[x-1]:0,e).reduce((a,b)=>a+b,0));
      if(Math.max(...sz)<=cap&&(!best||Math.max(...sz)<best.m))best={r,m:Math.max(...sz)};return}for(let e=j+1;e<=c.length-left+1;e++)go(e,left-1,[...cur,e])};go(0,n,[])}
   if(!best)continue;const parts=best.r.map((e,x)=>t.kp.slice(x?best.r[x-1]:0,e)),ids=parts.map((_,x)=>x?t.id+'_'+(x+1):t.id);
-  const L=parts.map((kp,x)=>({...t,id:ids[x],n:t.n+' · '+kp[0].n,kp,pre:x?[ids[x-1]]:t.pre,_in:!!x,enc:x?(kp.length===1&&kp[0].mix?Object.fromEntries(ids.slice(0,x).map(i=>[i,1])):{[ids[x-1]]:.5}):t.enc,chk:x===parts.length-1?t.chk:undefined,kp0:x?undefined:t.kp0||t.kp.length}));
+  // encompassing weight of a later piece on an earlier one = the share of the earlier piece's items it practises
+  // (a mixed piece holding all the letters → 1, a piece with different letters → 0). Pieces without item lists: .5 on the one before, as before.
+  const its=kp=>{const a=kp.map(k=>k.items||(k.g&&k.g.items));return a.every(Boolean)?new Set(a.flat().map(v=>JSON.stringify(v))):null},IT=parts.map(its);
+  const encOf=x=>{const e={};for(let y=0;y<x;y++){if(IT[x]&&IT[y]){const f=[...IT[y]].filter(v=>IT[x].has(v)).length/IT[y].size;if(f>=.05)e[ids[y]]=Math.round(f*100)/100}else if(y===x-1)e[ids[y]]=.5}return e};
+  const L=parts.map((kp,x)=>({...t,id:ids[x],n:t.n+' · '+kp[0].n,kp,pre:x?[ids[x-1]]:t.pre,_in:!!x,enc:x?encOf(x):t.enc,chk:x===parts.length-1?t.chk:undefined,kp0:x?undefined:t.kp0||t.kp.length}));
   T.splice(i,1,...L);i+=L.length-1;last[t.id]=ids[ids.length-1];TS[t.id]=ids.slice(1);TA[t.id]=at}
  const m=id=>last[id]||id;for(const t of T){if(t._in){delete t._in;continue}t.pre=t.pre.map(m);const e={};for(const[k,v]of Object.entries(t.enc||{}))e[m(k)]=Math.max(e[m(k)]||0,v);t.enc=e}
  return id=>[id,...(TS[id]||[])]}
