@@ -15,7 +15,7 @@ const UP={};for(const t of T)for(const [e,w] of Object.entries(FLOW[t.id]))(UP[e
 const DAY=864e5,HR=36e5,KEY=MOD.key,EXAM=MOD.exam?new Date(MOD.exam).getTime():0,NOEX=!MOD.exam,MOCKN=MOD.mock?.name||'Mock test';
 const Ivl=r=>(MOD.ivl||1)*2**(Math.max(0,r)-1);           // days
 let S=fresh();
-function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0}}
+function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[]}}
 const st=id=>S.t[id]||(S.t[id]={st:'new',rep:0,mem:0,last:0,speed:0,fails:{},failAt:0});
 const learned=id=>S.t[id]?.st==='learned';
 const memNow=(id,t=Date.now())=>{const s=S.t[id];if(!s||s.st!=='learned')return 0;return s.mem*.5**(((t-s.last)/DAY)/Ivl(s.rep))};
@@ -108,7 +108,7 @@ async function push(){if(!db||writing||!dirty)return;writing=true;dirty=false;
 // a reset stamps S.reset; merging drops anything either side did before the newest reset
 function sinceReset(x,R){if(!x||(x.reset||0)>=R)return x;const y=JSON.parse(JSON.stringify(x));y.reset=R;
   for(const id of Object.keys(y.t||{}))if(Math.max(y.t[id].last||0,y.t[id].demoted||0,y.t[id].failAt||0,y.t[id].evAt||0)<R)delete y.t[id];
-  for(const f of ['log','miss','flags'])y[f]=(y[f]||[]).filter(l=>l.t>=R);
+  for(const f of ['log','miss','flags','past'])y[f]=(y[f]||[]).filter(l=>l.t>=R);
   y.xp=y.log.reduce((s,l)=>s+(l.xp||0),0);y.diag=y.log.some(l=>l.k==='diag')?y.diag:0;y.remed=(y.remed||[]).filter(id=>y.t[id]);y.recent=[];y.sinceQuiz=0;
   if(y.updated<R)y.updated=0;return y}
 function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);b=sinceReset(b,R);if(a)a=deflateXP(JSON.parse(JSON.stringify(a)));if(b)b=deflateXP(JSON.parse(JSON.stringify(b)));
@@ -122,9 +122,10 @@ function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);
   lg.sort((x,y)=>x.t-y.t);o.log=lg.slice(-500);
   for(const [f,cap] of [['miss',40],['flags',60]]){const sn=new Map,u=[];for(const l of [...(a[f]||[]),...(b[f]||[])]){const k=l.t+'|'+l.id;if(!sn.has(k)){sn.set(k,u.length);u.push(l)}else if((l.uat||0)>(u[sn.get(k)].uat||0))u[sn.get(k)]=l}u.sort((x,y)=>x.t-y.t);o[f]=u.slice(-cap)}
   const lsum=o.log.reduce((s,l)=>s+(l.xp||0),0);o.xp=o.log.length<500?lsum:Math.max(a.xp||0,b.xp||0,lsum);o.xpv=2;  // a full history is the truth; only a trimmed (500+) one falls back to the larger total
+  {const sn=new Set,u=[];for(const r of [...(a.past||[]),...(b.past||[])])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}u.sort((x,y)=>x.t-y.t);o.past=u.slice(-PAST_CAP)}  // past tasks: union by time, both devices
   o.diag=Math.max(a.diag||0,b.diag||0);o.remed=[...new Set([...(a.remed||[]),...(b.remed||[])])];
   o.reset=R;o.updated=Math.max(a.updated,b.updated);return o}
-const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0)]);
+const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t)]);
 addEventListener('pagehide',()=>{if(dirty){clearTimeout(stimer);push()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty){clearTimeout(stimer);push()}});
 try{const l=localStorage.getItem(KEY);if(l)S=normalize(JSON.parse(l))}catch(e){}
@@ -229,11 +230,14 @@ function pips(c,w){return `<span class="pips" aria-label="${c} correct in a row,
 const teachIn=(t,k,ex)=>`<h3 class="ph">Part ${k+1}: ${t.kp[k].n}</h3><div class="teach">${t.kp[k].t}</div>${exHTML(ex,t.kp[k].v)}`;
 // Past tasks (Math Academy style): every finished lesson and review keeps its questions, your answers, timing and worked
 // solutions, so its row under Completed opens it again. Kept on this device only (too big to sync): last PAST_CAP tasks.
-const PAST_KEY=KEY+'-past',PAST_CAP=80;
-const pastAll=()=>{try{return JSON.parse(localStorage.getItem(PAST_KEY)||'[]')}catch(e){return []}};
+// past tasks live in the progress state (S.past), so they sync between devices like everything else. The newest PAST_CAP are kept.
+// Before v2.7 they were in localStorage KEY+'-past' on each device: those are moved in once, on load.
+const PAST_KEY=KEY+'-past',PAST_CAP=40;
+const pastAll=()=>S.past||(S.past=[]);
+{try{const old=JSON.parse(localStorage.getItem(PAST_KEY)||'[]');if(old.length){const have=new Set(pastAll().map(r=>r.t));S.past=[...pastAll(),...old.filter(r=>!have.has(r.t))].sort((x,y)=>x.t-y.t).slice(-PAST_CAP);save();if((JSON.parse(localStorage.getItem(KEY)||'{}').past||[]).length)localStorage.removeItem(PAST_KEY)}}catch(e){}}
 function pastRec(c,kp,q,ok){const now=Date.now();(c.rec=c.rec||[]).push({kp,ok,at:now,dt:now-(c.tl||now),q:q.q,fb:c.fb.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'')})}
 function pastSave(c,k){if(!c.rec||!c.rec.length)return;const L=pastAll(),t=S.log[S.log.length-1].t;L.push({t,t0:c.t0,k,id:c.id,items:c.rec,need:c.need});
-  while(L.length>PAST_CAP)L.shift();for(;;){try{localStorage.setItem(PAST_KEY,JSON.stringify(L));break}catch(e){if(L.length<=1)break;L.shift()}}}
+  while(L.length>PAST_CAP)L.shift()}
 const fmtEl=ms=>{const s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${String(m).padStart(2,'0')}m`:`${m}m ${String(s%60).padStart(2,'0')}s`};
 function pastHTML(r,xp){const t=TOP[r.id],lab={lesson:'Lesson',lessonfail:'Lesson (paused)',review:'Review'}[r.k],good=r.k==='lessonfail'?0:r.k==='review'?r.items.filter(i=>i.ok).length>=(r.need||REV_NEED):1;
   const when=x=>new Date(x).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
