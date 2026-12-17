@@ -1,11 +1,87 @@
 // Hindi: built by build.py from /Users/Documents/Code/CC/hindi-trainer/content.html. Edit that file, not this one.
-const MOD={"talk": false, "title": "Hindi Trainer", "header": "Hindi · skill trainer", "ctitle": "HINDI", "course": "Hindi: 52 skills in 5 strands, taught as 93 lessons of at most 20 questions", "key": "hindi-ma-v1", "exam": null, "pace": "Self-paced · no deadline", "mock": {"n": 20, "min": 25, "name": "Checkpoint test", "desc": "20 questions across all the skills, 25 minutes.", "hide": true}, "ivl": 1, "pqName": "Quiz so far", "phubDesc": "Free practice: letters, sounds, typing, words and digits. Endless drills plus 20-question tests.", "daysHead": ["Milestone", "What you can do", "Progress"], "id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "doc": "progress/hindi", "planTop": "\u003ch2>Hindi\u003c/h2>\n\u003cp>This course is for someone who already \u003cb>speaks some Hindi\u003c/b> but can't hold a conversation alone yet, and can't read or write it. The goal is talking with family. There are \u003cb>52 skills in five strands\u003c/b>. Core grammar comes first, and Reading, Writing, Listening and Speaking build on it. A skill opens once everything it needs is mastered. Everything is taught between English and Hindi, with a simple romanisation (ka, kha, chha…) wherever a sound needs spelling out.\u003c/p>\n\u003cp>\u003cb>Start with the placement check.\u003c/b> You already know a lot of spoken Hindi, so the placement check finds what you can skip. Answer honestly, and press \"I don't know\" rather than guessing. Reading and writing start from zero, and that's expected.\u003c/p>\n\u003cp>\u003cb>Two kinds of mastery.\u003c/b> A skill counts as mastered in the app when you pass its lesson. Most skills also have a \u003cb>real-world check\u003c/b>, such as reading a family WhatsApp message or a 10-minute phone call with a grandparent in Hindi. Those show on each skill's lesson preview and Skill map panel. The app can't mark them, so do them when you feel ready.\u003c/p>\n\u003cp>\u003cb>Romanisation.\u003c/b> Long vowels have a bar (ā, ī, ū). A dot under ṭ, ḍ, ṇ means the tongue curls back; ṛ is the flapped sound in लड़का \u003ci>laṛkā\u003c/i>. An \u003ci>h\u003c/i> after a consonant (kh, gh, chh, th) is a puff of air or breath, not an English \"th\". A tilde (ā̃, hū̃) is a nasal vowel. The short \u003ci>a\u003c/i> at the end of most words is silent: घर is \u003ci>ghar\u003c/i>.\u003c/p>\n\u003cp>\u003cb>Audio.\u003c/b> Listening, sound and dictation questions play their clip on their own, and have a ▶ Play button (and a Slow button). The clips are synthetic neural voices: clear, but not native. Your real listening input still comes from family, films and YouTube.\u003c/p>\n\u003cp>\u003cb>Typing.\u003c/b> Writing questions from W2 onward ask you to type in Hindi. On the iPhone, add \u003ci>Settings → General → Keyboard → Keyboards → Add New Keyboard → Hindi → Transliteration\u003c/i>: you type \u003ci>ghar\u003c/i> and pick घर. On the Mac, add \u003ci>System Settings → Keyboard → Text Input → Edit → + → Hindi – Transliteration\u003c/i>. Spaces and punctuation don't count when answers are marked.\u003c/p>\n\u003cp>\u003cb>Answer aloud.\u003c/b> Most Core and Speaking questions are multiple choice. Say your answer out loud \u003ci>before\u003c/i> you look at the options. Choosing from a list is recognition; saying it first is production, and production is the skill you need.\u003c/p>", "planBottom": "\u003ch3>What the app teaches, and what it leaves out\u003c/h3>\n\u003cul class=\"note\">\n\u003cli>\u003cb>Everyday spoken Hindi\u003c/b>, the kind families use, not formal or literary Hindi. Words from Urdu and English (ज़रूर, टाइम, फ़ोन) are taught where people really use them.\u003c/li>\n\u003cli>\u003cb>Gender in verbs.\u003c/b> Hindi verbs change with the speaker's gender: a man says मैं जाता हूँ, a woman says मैं जाती हूँ. The app teaches and tests both.\u003c/li>\n\u003cli>\u003cb>आप, तुम, तू.\u003c/b> Elders and anyone you respect get आप. Friends, siblings and younger relatives get तुम. तू is for small children and very close friends, and it's rude to an elder. You'll hear all three at home.\u003c/li>\n\u003cli>\u003cb>Groups of women.\u003c/b> Plural verbs for a group of women or girls take -ीं (वे गईं). The app tests male or mixed groups (-े), and shows the female forms in the explanations.\u003c/li>\n\u003cli>\u003cb>वह / यह / वे\u003c/b> are written that way but said \u003ci>vo\u003c/i>, \u003ci>ye\u003c/i> and \u003ci>ve\u003c/i> (or \u003ci>vo\u003c/i>) in normal speech. The romanisation shows how they're said.\u003c/li>\n\u003c/ul>\n\u003cp class=\"note\">This is a generated trainer, not a hand-checked textbook. If an answer looks wrong to you or to a family member, press \u003cb>Flag\u003c/b> on that question and it will be checked and fixed.\u003c/p>"};
+const MOD={"lang": true, "talk": false, "title": "Hindi Trainer", "header": "Hindi · skill trainer", "ctitle": "HINDI", "course": "Hindi: 52 skills in 5 strands, taught as 93 lessons of at most 20 questions", "key": "hindi-ma-v1", "exam": null, "pace": "Self-paced · no deadline", "mock": {"n": 20, "min": 25, "name": "Checkpoint test", "desc": "20 questions across all the skills, 25 minutes.", "hide": true}, "ivl": 1, "pqName": "Quiz so far", "phubDesc": "Free practice: letters, sounds, typing, words and digits. Endless drills plus 20-question tests.", "daysHead": ["Milestone", "What you can do", "Progress"], "id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "doc": "progress/hindi", "planTop": "\u003ch2>Hindi\u003c/h2>\n\u003cp>This course is for someone who already \u003cb>speaks some Hindi\u003c/b> but can't hold a conversation alone yet, and can't read or write it. The goal is talking with family. There are \u003cb>52 skills in five strands\u003c/b>. Core grammar comes first, and Reading, Writing, Listening and Speaking build on it. A skill opens once everything it needs is mastered. Everything is taught between English and Hindi, with a simple romanisation (ka, kha, chha…) wherever a sound needs spelling out.\u003c/p>\n\u003cp>\u003cb>Start with the placement check.\u003c/b> You already know a lot of spoken Hindi, so the placement check finds what you can skip. Answer honestly, and press \"I don't know\" rather than guessing. Reading and writing start from zero, and that's expected.\u003c/p>\n\u003cp>\u003cb>Two kinds of mastery.\u003c/b> A skill counts as mastered in the app when you pass its lesson. Most skills also have a \u003cb>real-world check\u003c/b>, such as reading a family WhatsApp message or a 10-minute phone call with a grandparent in Hindi. Those show on each skill's lesson preview and Skill map panel. The app can't mark them, so do them when you feel ready.\u003c/p>\n\u003cp>\u003cb>Romanisation.\u003c/b> Long vowels have a bar (ā, ī, ū). A dot under ṭ, ḍ, ṇ means the tongue curls back; ṛ is the flapped sound in लड़का \u003ci>laṛkā\u003c/i>. An \u003ci>h\u003c/i> after a consonant (kh, gh, chh, th) is a puff of air or breath, not an English \"th\". A tilde (ā̃, hū̃) is a nasal vowel. The short \u003ci>a\u003c/i> at the end of most words is silent: घर is \u003ci>ghar\u003c/i>.\u003c/p>\n\u003cp>\u003cb>Audio.\u003c/b> Listening, sound and dictation questions play their clip on their own, and have a ▶ Play button (and a Slow button). The clips are synthetic neural voices: clear, but not native. Your real listening input still comes from family, films and YouTube.\u003c/p>\n\u003cp>\u003cb>Typing.\u003c/b> Writing questions from W2 onward ask you to type in Hindi. On the iPhone, add \u003ci>Settings → General → Keyboard → Keyboards → Add New Keyboard → Hindi → Transliteration\u003c/i>: you type \u003ci>ghar\u003c/i> and pick घर. On the Mac, add \u003ci>System Settings → Keyboard → Text Input → Edit → + → Hindi – Transliteration\u003c/i>. Spaces and punctuation don't count when answers are marked.\u003c/p>\n\u003cp>\u003cb>Answer aloud.\u003c/b> Most Core and Speaking questions are multiple choice. Say your answer out loud \u003ci>before\u003c/i> you look at the options. Choosing from a list is recognition; saying it first is production, and production is the skill you need.\u003c/p>", "planBottom": "\u003ch3>What the app teaches, and what it leaves out\u003c/h3>\n\u003cul class=\"note\">\n\u003cli>\u003cb>Everyday spoken Hindi\u003c/b>, the kind families use, not formal or literary Hindi. Words from Urdu and English (ज़रूर, टाइम, फ़ोन) are taught where people really use them.\u003c/li>\n\u003cli>\u003cb>Gender in verbs.\u003c/b> Hindi verbs change with the speaker's gender: a man says मैं जाता हूँ, a woman says मैं जाती हूँ. The app teaches and tests both.\u003c/li>\n\u003cli>\u003cb>आप, तुम, तू.\u003c/b> Elders and anyone you respect get आप. Friends, siblings and younger relatives get तुम. तू is for small children and very close friends, and it's rude to an elder. You'll hear all three at home.\u003c/li>\n\u003cli>\u003cb>Groups of women.\u003c/b> Plural verbs for a group of women or girls take -ीं (वे गईं). The app tests male or mixed groups (-े), and shows the female forms in the explanations.\u003c/li>\n\u003cli>\u003cb>वह / यह / वे\u003c/b> are written that way but said \u003ci>vo\u003c/i>, \u003ci>ye\u003c/i> and \u003ci>ve\u003c/i> (or \u003ci>vo\u003c/i>) in normal speech. The romanisation shows how they're said.\u003c/li>\n\u003c/ul>\n\u003cp class=\"note\">This is a generated trainer, not a hand-checked textbook. If an answer looks wrong to you or to a family member, press \u003cb>Flag\u003c/b> on that question and it will be checked and fixed.\u003c/p>"};
 //<core>
+// lang.js: shared layer for script-based language courses (Gujarati, Hindi, …). build.py puts it at the top of the core of
+// any course whose meta has "lang": true, so the engine, ELEC and AQA courses never load it.
+// Nothing here runs at load: the functions read the course's own data when called. A language course defines:
+//   L_ALL, L_VOW (letters as [letter, romanisation, how to say]), CONS (consonants for syllables), MATRA (vowel signs, [[sign],…]),
+//   CONF ({letter: look-alike}), say(text) → play buttons, rm(s) → romanisation html,
+//   LG = {name:'Gujarati', sc:s=>html in the script's font, rom1:syllable→romanisation, rom:word→romanisation, mut:word→[near misspellings],
+//         digit0:code point of the digit 0, noAud:Set of letters never played alone,
+//         typeLetters, typeWords, meanWords, hearWords, hearTypeWords ([word, English] lists; hearTypeWords defaults to typeWords), dictWords (extra words with audio)}
+// Names are prefixed lg/LG so they never clash with the engine or a course.
+const lgBig=(s,e=1.8)=>LG.sc(`<span style="font-size:${e}em">${s}</span>`);
+const lSay=l=>`${rm(l[1])}: ${l[2]}`;
+const sayQ=(lines,q)=>`${say(lines)}<div style="margin-top:6px">${q}</div>`;
+const sayL=c=>LG.noAud&&LG.noAud.has(c)?'':say(c);
+const LS=s=>s.split(' ').map(x=>{const l=L_ALL.find(y=>y[0]===x);if(!l)throw Error('no letter '+x);return l});
+// coverage parts: each item must be answered right `cover` times before the part ends; gi(item,n), n = right answers so far
+const ckp=(n,t,items,gi,cover=2)=>({n,t,items,gi,cover,g:()=>gi(pick(items),R(0,cover))});
+// multiple choice from a candidate list: 3 distinct wrong options
+function lgQ(q,c,cands,steps,o){const w=shuf([...new Set(cands)].filter(x=>x&&x!==c)).slice(0,3);if(!w.length)throw Error('no distractors for '+c);return mcq(q,c,w,steps,o)}
+// the 3 nearest wrong letters: its look-alike first, then random ones with a different sound
+const lgNear=(l,pool)=>{const near=CONF[l[0]]?pool.filter(x=>x[0]===CONF[l[0]]):[];return [...near,...shuf(pool.filter(x=>x!==l))].filter((x,i,a)=>a.indexOf(x)===i&&x[1]!==l[1]).slice(0,3)};
+// what each sound-alike pair differs by (by romanisation, so it holds for every Indic script), to explain a wrong pick by ear
+const LG_FEAT=(()=>{const f={},add=(ps,a,b)=>ps.forEach(([x,y])=>{f[x+'|'+y]=[a,b];f[y+'|'+x]=[b,a]});
+  add([['ka','kha'],['cha','chha'],['pa','pha'],['ta','tha'],['ṭa','ṭha']],'no puff of air','a puff of air');
+  add([['ga','gha'],['ja','jha'],['ba','bha'],['da','dha'],['ḍa','ḍha']],'plain, no breath','breathy');
+  add([['ṭa','ta'],['ṭha','tha'],['ḍa','da'],['ḍha','dha'],['ṇa','na'],['ḷa','la']],'tongue curled back','tongue against the teeth');return f})();
+// why[x] for every wrong letter x: what the pick sounds like next to what the clip actually was
+function lgHeardWhy(l,xs){const L=c=>L_ALL.find(y=>y[0]===c),w={},sc=LG.sc;
+  for(const x of xs){if(x===l[0])continue;const o=L(x);if(!o)continue;const ft=LG_FEAT[o[1]+'|'+l[1]];
+    // one pattern for every pick: "You picked X xa: how it sounds. But the clip was Y ya: how it sounds."
+    const a=ft?ft[0]:o[2],b=ft?ft[1]:l[2],end=t=>/[.!?]$/.test(t)?t:t+'.';
+    w[x]=`You picked ${sc(o[0])} ${rm(o[1])}: ${end(a)} But the clip was ${sc(l[0])} ${rm(l[1])}: ${end(b)}`}return w}
+// letters: dir true = sound → letter, false = letter → sound
+function lgLetterQ(l,dir,pool=L_ALL){const w=lgNear(l,pool),sc=LG.sc;
+  return dir?mcq(`Which letter says ${rm(l[1])} (${l[2]})?`,l[0],w.map(x=>x[0]),[`${rm(l[1])} = ${sc(l[0])}: ${l[2]}.${CONF[l[0]]?` Don't mix it up with ${sc(CONF[l[0]])}.`:''} ${sayL(l[0])}`])
+   :mcq(`What sound is ${lgBig(l[0])}?`,l[1],w.map(x=>x[1]),[`${sc(l[0])} = ${lSay(l)}. ${sayL(l[0])}`])}
+// hear a letter, pick it (letters with no good lone clip are asked by sight instead)
+function lgSoundQ(l,pool=L_ALL){if(LG.noAud&&LG.noAud.has(l[0]))return lgLetterQ(l,true,pool);const w=lgNear(l,pool).map(x=>x[0]);
+  return mcq(sayQ(l[0],'Which letter did you hear?'),l[0],w,[`The clip was ${LG.sc(l[0])}: ${lSay(l)}.`],{why:lgHeardWhy(l,w)})}
+// a coverage item for letter lessons: 1st test by sight, 2nd by sight or by ear
+function lgLetterItem(l,n,pool){if(n%2===0)return lgLetterQ(l,false,pool);if(Math.random()<.5||LG.noAud&&LG.noAud.has(l[0]))return lgLetterQ(l,true,pool);return lgSoundQ(l,pool)}
+// pick from a pool without repeating the last n picks (drills)
+const lgNoRep=(st,k,pool,n=8)=>{st[k]=st[k]||[];let x,t=0;do x=pick(pool);while(st[k].includes(x)&&++t<50);st[k].push(x);if(st[k].length>n)st[k].shift();return x};
+// consonant + vowel sign
+function lgSylQ(){const c=pick(CONS),m=pick(MATRA.slice(0,9)),x=c[0]+m[0];return lgQ(`What sound is ${lgBig(x,1.6)}?`,LG.rom1(x),MATRA.slice(0,9).filter(y=>y!==m).map(y=>LG.rom1(c[0]+y[0])),[`${LG.sc(c[0])} + ${LG.sc(m[0])} = ${rm(LG.rom1(x))}.`])}
+function lgTypeQ(st){const N=LG.name;if(Math.random()<.5){const l=lgNoRep(st,'tl',LG.typeLetters||L_ALL);return txt(`Type the ${N} letter for ${rm(l[1])} (${l[2]})`,l[0],[`${rm(l[1])} = ${LG.sc(l[0])}.`],{loose:true,ph:`type in ${N}`})}
+  const w=lgNoRep(st,'tw',LG.typeWords);return txt(`Type the ${N} for <b>${w[1]}</b> (${rm(LG.rom(w[0]))})`,w[0],[`${w[1]} = ${LG.sc(w[0])}.`],{loose:true,ph:`type in ${N}`})}
+function lgHearWordQ(st){const H=LG.hearWords,v=lgNoRep(st,'hw',H),w=v[0],alts=[...LG.mut(w),...shuf(H).slice(0,4).map(x=>x[0])].filter((x,i,a)=>x!==w&&a.indexOf(x)===i).slice(0,3);
+  return mcq(sayQ(w,'Which word did you hear?'),w,alts,[`${LG.sc(w)} (${rm(LG.rom(w))}): ${v[1]}.`])}
+function lgHearMeanQ(st){const H=LG.hearWords,v=lgNoRep(st,'hm',H);return lgQ(sayQ(v[0],'What does it mean?'),v[1],shuf(H.filter(x=>x[1]!==v[1])).slice(0,6).map(x=>x[1]),[`${LG.sc(v[0])} (${rm(LG.rom(v[0]))}) = ${v[1]}.`])}
+function lgHearTypeQ(st){const w=lgNoRep(st,'ht',[...(LG.dictWords||[]),...(LG.hearTypeWords||LG.typeWords).map(x=>x[0])]);return txt(sayQ(w,`Type the word you hear, in ${LG.name}.`),w,[`${LG.sc(w)} (${rm(LG.rom(w))}).`],{loose:true,ph:`type in ${LG.name}`})}
+function lgMeanQ(st){const M=LG.meanWords,v=lgNoRep(st,'mn',M),o=M.filter(x=>x[0]!==v[0]&&x[1]!==v[1]),sc=LG.sc;
+  return Math.random()<.5?lgQ(`What does ${sc(v[0])} mean?`,v[1],shuf(o).slice(0,6).map(x=>x[1]),[`${sc(v[0])} (${rm(LG.rom(v[0]))}) = ${v[1]}.`]):lgQ(`Which word means <b>${v[1]}</b>?`,v[0],shuf(o).slice(0,6).map(x=>x[0]),[`${v[1]} = ${sc(v[0])} (${rm(LG.rom(v[0]))}).`])}
+const lgDigit=d=>String.fromCodePoint(LG.digit0+ +d);
+function lgDigitQ(){const n=R(1,9999),g=String(n).split('').map(lgDigit).join('');return num(`What number is ${lgBig(g,1.5)}?`,n,[`${g.split('').map((c,i)=>LG.sc(c)+' = '+String(n)[i]).join(', ')}.`])}
+// vowels only: vowel letters by sight (both ways) and by ear, and vowel signs on consonants
+function lgVowelQ(st){const r=Math.random(),l=lgNoRep(st,'v',L_VOW,5);return r<.35?lgLetterQ(l,Math.random()<.5,L_VOW):r<.7?lgSoundQ(l,L_VOW):lgSylQ()}
+// the standard Practice hub for a language course; extra drills (an array) go before the mixed test
+function lgDrills(extra=[]){const N=LG.name,V=L_VOW.slice(0,4).map(x=>x[0]).join(' '),C=CONS[0][0],syl=[1,2,3,4].map(i=>C+MATRA[i][0]).join(', ');
+  const MIX=[st=>lgLetterQ(lgNoRep(st,'ml',L_ALL),Math.random()<.4),st=>lgSoundQ(lgNoRep(st,'ms',L_ALL)),()=>lgSylQ(),lgTypeQ,lgHearWordQ,lgHearMeanQ,lgHearTypeQ,lgMeanQ,()=>lgDigitQ()];
+  return [
+ {name:'Letter match',icon:L_VOW[0][0],desc:`Endless: match ${N} letters with their sounds, both ways.`,g:(i,st)=>lgLetterQ(lgNoRep(st,'l',L_ALL),Math.random()<.4)},
+ {name:'Character test',icon:'✓',n:20,desc:'20 different letters, one try each. Pick the right sound for each, then see your score and the ones you missed.',g:(i,st)=>{if(!st.order)st.order=shuf(L_ALL).slice(0,20);return lgLetterQ(st.order[i],false)}},
+ {name:'Sound match',icon:'▶',desc:'Endless: hear a letter, then pick it. Links the sounds to the shapes.',g:(i,st)=>lgSoundQ(lgNoRep(st,'s',L_ALL))},
+ {name:'Vowels',icon:L_VOW[0][0],desc:`Endless, vowels only: vowel letters (${V}…) by sight and by ear, and vowel signs on consonants.`,g:(i,st)=>lgVowelQ(st)},
+ {name:'Vowel signs',icon:C+MATRA[0][0],desc:`Endless: read consonant + vowel-sign syllables (${syl}…).`,g:()=>lgSylQ()},
+ {name:'Word meanings',icon:'?',desc:`Endless: ${N} word → English meaning, and back.`,g:(i,st)=>lgMeanQ(st)},
+ {name:'Type it',icon:'⌨',desc:`Endless: type the ${N} letter for a sound, or the word for an English meaning. Needs a ${N} keyboard.`,g:(i,st)=>lgTypeQ(st)},
+ {name:'Hear the word',icon:'👂',desc:'Endless: hear a common word, then pick how it is spelled or what it means.',g:(i,st)=>Math.random()<.5?lgHearWordQ(st):lgHearMeanQ(st)},
+ {name:'Hear and type',icon:'✎',desc:`Endless dictation: hear a word and type it in ${N}.`,g:(i,st)=>lgHearTypeQ(st)},
+ {name:LG.digitName||`${N} digits`,icon:lgDigit(1),desc:`Endless: read numbers written in ${LG.digitName||N+' digits'} (${lgDigit(0)}–${lgDigit(9)}).`,g:()=>lgDigitQ()},
+ ...extra,
+ {name:'Mixed test',icon:'✓',n:20,desc:'20 questions mixing everything above (seeing, hearing, meaning and typing), then your score and the misses.',g:(i,st)=>pick(MIX)(st)}]}
+
 // ---------- helpers (prefixed hn/HN to stay clear of engine names) ----------
 const hd=s=>`<span class="hd" lang="hi">${s}</span>`;
 const rm=s=>`<i class="rom">${s}</i>`;
 const hnCap=s=>s[0].toUpperCase()+s.slice(1);
-function hnQ(q,c,cands,steps,o){const w=shuf([...new Set(cands)].filter(x=>x&&x!==c)).slice(0,3);if(!w.length)throw Error('no distractors for '+c);return mcq(q,c,w,steps,o)}
+const hnQ=lgQ;
+// the shared language layer (engine/lang.js) reads this; getters so the word lists can be defined further down
+const LG={name:'Hindi',sc:s=>hd(s),get rom1(){return hnRom1},get rom(){return hnRom},get mut(){return hnMut},digit0:0x966,digitName:'Devanagari digits',
+  get typeLetters(){return [...L_C1,...L_C2.slice(0,13),...L_VOW]},get typeWords(){return HN_TYPE},get meanWords(){return HV},get hearWords(){return HV},get dictWords(){return HN_DICT_W}};
 // a bank of [question, correct, [wrong…], explanation]
 const hnBank=(items,pre='')=>{const gi=it=>mcq(pre+it[0],it[1],[...new Set(it[2])].filter(x=>x!==it[1]),[it[3]]),g=()=>gi(pick(items));g.items=items;g.gi=gi;g.cover=1;return g};
 const HN_VO={f:'hi-IN-SwaraNeural',m:'hi-IN-MadhurNeural'};
@@ -99,7 +175,6 @@ const L_C2=[['प','pa','p as in "spin", no puff'],['फ','pha','p with a puff o
 const L_NUK=[['ज़','za','z as in "zoo"'],['फ़','fa','f as in "fan"'],['क़','qa','a k from deep in the throat (often said as k)'],['ख़','ḵha','a rough "kh" in the throat, as in "Khan" (often said as ख)'],['ग़','ġa','a soft gargled g (often said as g)']];
 const L_VOW=[['अ','a','short, like the u in "cup"'],['आ','ā','long, like the a in "father"'],['इ','i','short, like the i in "sit"'],['ई','ī','long, like the ee in "see"'],['उ','u','short, like the u in "put"'],['ऊ','ū','long, like the oo in "food"'],['ऋ','ri','"ri" (ऋषि rishi)'],['ए','e','like the e in "café"'],['ऐ','ai','like the e in "bed", but longer'],['ओ','o','like the o in "go"'],['औ','au','like the aw in "saw"'],['ऑ','ô','the o in "doctor", for English words']];
 const L_ALL=[...L_C1,...L_C2,...L_NUK,...L_VOW];
-const lSay=l=>`${rm(l[1])}: ${l[2]}`;
 const MATRA=[['ा'],['ि'],['ी'],['ु'],['ू'],['े'],['ै'],['ो'],['ौ'],['ं']];
 const CONS=[...L_C1,...L_C2.slice(0,13)];
 // letters easy to confuse (by shape or by sound), used for wrong options
@@ -180,7 +255,6 @@ const HN_DICT_S=['आप कैसे हैं','मुझे नहीं प�
 const HN_S1=[['मैं घर जा रहा हूँ',['मैं घर जाऊँगा','मैं घर गया','तुम घर जा रहे हो']],['आप कहाँ रहते हैं',['आप कहाँ थे','आप कब आएँगे','वे कहाँ रहते हैं']],['मुझे चाय पसंद है',['मुझे चाय पसंद नहीं है','उसे चाय पसंद है','मुझे चाय चाहिए']],['हम कल मिलेंगे',['हम कल मिले','हम आज मिलेंगे','तुम कल मिलोगे']],['मैंने रोटी खाई',['मैंने रोटी बनाई','उसने रोटी खाई','मैंने चावल खाए']],['बस देर से आई',['बस जल्दी आई','बस देर से आएगी','ट्रेन देर से आई']],['दाल गरम है',['दाल ठंडी है','चाय गरम है','दाल गरम नहीं है']],['खिड़की खोलो',['दरवाज़ा खोलो','खिड़की बंद करो','खिड़की खोलिए']]];
 function hnAllAudio(){HN_MP.forEach(p=>{hnFile(p[0]);hnFile(p[2])});HN_L2.forEach(x=>hnFile(x[0]));HN_L3.forEach(x=>x[0].forEach(([v,t])=>hnFile(t,v)));HN_L4.forEach(x=>hnFile(x[0],'m'));HN_L5.forEach(x=>x[0].forEach(([v,t])=>hnFile(t,v)));
   HN_DICT_W.forEach((t,i)=>hnFile(t,i%2?'m':'f'));HN_DICT_S.forEach((t,i)=>hnFile(t,i%2?'m':'f'));HN_S1.forEach(x=>hnFile(x[0],'m'));L_ALL.forEach(l=>hnFile(l[0]));HV.forEach(v=>hnFile(v[0]));HN_DICT_W.forEach(t=>hnFile(t));HN_FAM.forEach(x=>hnFile(x[0]));return [...HN_AUDIO].map(([file,o])=>({file,...o}))}
-const sayQ=(lines,q)=>`${say(lines)}<div style="margin-top:6px">${q}</div>`;
 
 // ---------- generators used by several topics ----------
 function genC1(){const p=pickPr(),f=Math.random()<.5,c=pick([['घर पर','at home'],['ख़ुश','happy'],['तैयार','ready'],['यहाँ','here'],['वहाँ','there'],['बीमार','ill'],['ठीक','fine']]),neg=Math.random()<.45;
@@ -214,20 +288,12 @@ function genC6(){const v=pick(HN_V.filter(x=>!x.nofut)),p=pickPr(),f=Math.random
 const asQ=(o,pre='')=>mcq(pre+o.q,o.c,shuf([...new Set(o.w)].filter(x=>x!==o.c)).slice(0,3),o.steps);
 
 // ---------- letter questions (used by R1, W1 and the drills) ----------
-const hnNear=(l,pool)=>{const near=CONF[l[0]]?pool.filter(x=>x[0]===CONF[l[0]]):[];return [...near,...shuf(pool.filter(x=>x!==l))].filter((x,i,a)=>a.indexOf(x)===i&&x[1]!==l[1]).slice(0,3)};
 const big=(s,e=1.8)=>hd(`<span style="font-size:${e}em">${s}</span>`);
-function hnLetterQ(l,dir,pool=L_ALL){const w=hnNear(l,pool);
-  return dir?mcq(`Which letter says ${rm(l[1])} (${l[2]})?`,l[0],w.map(x=>x[0]),[`${rm(l[1])} = ${hd(l[0])}: ${l[2]}.${CONF[l[0]]?` Don't mix it up with ${hd(CONF[l[0]])}.`:''} ${say(l[0])}`])
-   :mcq(`What sound is ${big(l[0])}?`,l[1],w.map(x=>x[1]),[`${hd(l[0])} = ${lSay(l)}. ${say(l[0])}`])}
-function hnSoundQ(l,pool=L_ALL){const w=hnNear(l,pool);return mcq(sayQ(l[0],'Which letter did you hear?'),l[0],w.map(x=>x[0]),[`You heard ${hd(l[0])}: ${lSay(l)}.`])}
+const hnNear=lgNear,hnLetterQ=lgLetterQ,hnSoundQ=lgSoundQ,hnLetterItem=lgLetterItem,hnNoRep=lgNoRep,hnSylQ=lgSylQ,hnDigitQ=lgDigitQ;
 const hnWordRomQ=(w,pool)=>hnQ(`How do you say ${hd(w)}?`,hnRom(w),[...hnMut(w).map(hnRom),...shuf(pool).slice(0,3).map(hnRom)],[`${hd(w)} = ${rm(hnRom(w))}. ${say(w)}`]);
 
 // ---------- coverage parts: each item must be answered right `cover` times before the part ends ----------
 // gi(item,n): n = right answers so far for that item, so the 1st and 2nd tests can go different ways.
-const ckp=(n,t,items,gi,cover=2)=>({n,t,items,gi,cover,g:()=>gi(pick(items),R(0,cover))});
-const LS=s=>s.split(' ').map(x=>{const l=L_ALL.find(y=>y[0]===x);if(!l)throw Error('no letter '+x);return l});
-function hnLetterItem(l,n,pool){if(n%2===0)return hnLetterQ(l,false,pool);if(Math.random()<.5)return hnLetterQ(l,true,pool);
-  const w=hnNear(l,pool);return mcq(sayQ(l[0],'Which letter did you hear?'),l[0],w.map(x=>x[0]),[`You heard ${hd(l[0])}: ${lSay(l)}.`])}
 const lettersKP=(n,t,ls,pool,cover=2)=>({...ckp(n,t,ls,(l,k)=>hnLetterItem(l,k,pool),cover),mix:cover===1});
 // vowel signs: n even = read the syllable, n odd = find the written syllable
 function hnMatraItem(m,n,set){const c=pick(CONS),s=c[0]+m[0],oth=set.filter(x=>x!==m);
@@ -697,30 +763,8 @@ const HN_CAP=20,TSPLIT={},TSPLIT_AT={},HN_PARTS=capSplit(T,HN_CAP,1797351893242,
 const STR={C:'Core grammar',R:'Reading',W:'Writing',L:'Listening',S:'Speaking'};
 
 // ---------- practice drills (Learn → Optional → Practice hub; nothing recorded) ----------
-const hnNoRep=(st,k,pool,n=8)=>{st[k]=st[k]||[];let x,t=0;do x=pick(pool);while(st[k].includes(x)&&++t<50);st[k].push(x);if(st[k].length>n)st[k].shift();return x};
 const HN_TYPE=HV.filter(x=>!/[़ँ]/.test(x[0]));
-function hnSylQ(){const c=pick(CONS),m=pick(MATRA.slice(0,9)),x=c[0]+m[0];return hnQ(`What sound is ${big(x,1.6)}?`,hnRom1(x),MATRA.slice(0,9).filter(y=>y!==m).map(y=>hnRom1(c[0]+y[0])),[`${hd(c[0])} + ${hd(m[0])} = ${rm(hnRom1(x))}.`])}
-function hnTypeQ(st){if(Math.random()<.5){const l=hnNoRep(st,'tl',[...L_C1,...L_C2.slice(0,13),...L_VOW]);return txt(`Type the Hindi letter for ${rm(l[1])} (${l[2]})`,l[0],[`${rm(l[1])} = ${hd(l[0])}.`],{loose:true,ph:'type in Hindi'})}
-  const w=hnNoRep(st,'tw',HN_TYPE);return txt(`Type the Hindi for <b>${w[1]}</b> (${rm(hnRom(w[0]))})`,w[0],[`${w[1]} = ${hd(w[0])}.`],{loose:true,ph:'type in Hindi'})}
-function hnHearWordQ(st){const v=hnNoRep(st,'hw',HV),w=v[0],alts=[...hnMut(w),...shuf(HV).slice(0,4).map(x=>x[0])].filter((x,i,a)=>x!==w&&a.indexOf(x)===i).slice(0,3);
-  return mcq(sayQ(w,'Which word did you hear?'),w,alts,[`${hd(w)} (${rm(hnRom(w))}): ${v[1]}.`])}
-function hnHearMeanQ(st){const v=hnNoRep(st,'hm',HV);return hnQ(sayQ(v[0],'What does it mean?'),v[1],shuf(HV.filter(x=>x[1]!==v[1])).slice(0,6).map(x=>x[1]),[`${hd(v[0])} (${rm(hnRom(v[0]))}) = ${v[1]}.`])}
-function hnHearTypeQ(st){const w=hnNoRep(st,'ht',[...HN_DICT_W,...HN_TYPE.map(x=>x[0])]);return txt(sayQ(w,'Type the word you hear, in Hindi.'),w,[`${hd(w)} (${rm(hnRom(w))}).`],{loose:true,ph:'type in Hindi'})}
-function hnMeanQ(st){const v=hnNoRep(st,'mn',HV),o=HV.filter(x=>x[0]!==v[0]&&x[1]!==v[1]);return Math.random()<.5?hnQ(`What does ${hd(v[0])} mean?`,v[1],shuf(o).slice(0,6).map(x=>x[1]),[`${hd(v[0])} (${rm(hnRom(v[0]))}) = ${v[1]}.`]):hnQ(`Which word means <b>${v[1]}</b>?`,v[0],shuf(o).slice(0,6).map(x=>x[0]),[`${v[1]} = ${hd(v[0])} (${rm(hnRom(v[0]))}).`])}
-function hnDigitQ(){const n=R(1,9999),g=String(n).split('').map(d=>String.fromCodePoint(0x966+ +d)).join('');return num(`What number is ${big(g,1.5)}?`,n,[`${g.split('').map((c,i)=>hd(c)+' = '+String(n)[i]).join(', ')}.`])}
-const HN_MIX=[st=>hnLetterQ(hnNoRep(st,'ml',L_ALL),Math.random()<.4),st=>hnSoundQ(hnNoRep(st,'ms',L_ALL)),()=>hnSylQ(),hnTypeQ,hnHearWordQ,hnHearMeanQ,hnHearTypeQ,hnMeanQ,()=>hnDigitQ()];
-const DRILLS=[
- {name:'Letter match',icon:'अ',desc:'Endless: match Hindi letters with their sounds, both ways.',g:(i,st)=>hnLetterQ(hnNoRep(st,'l',L_ALL),Math.random()<.4)},
- {name:'Character test',icon:'✓',n:20,desc:'20 different letters, one try each. Pick the right sound for each, then see your score and the ones you missed.',g:(i,st)=>{if(!st.order)st.order=shuf(L_ALL).slice(0,20);return hnLetterQ(st.order[i],false)}},
- {name:'Sound match',icon:'▶',desc:'Endless: hear a letter, then pick it. Links the sounds to the shapes.',g:(i,st)=>hnSoundQ(hnNoRep(st,'s',L_ALL))},
- {name:'Vowels',icon:'अ',desc:'Endless, vowels only: vowel letters (अ आ इ ई…) by sight and by ear, and vowel signs on consonants.',g:(i,st)=>{const r=Math.random(),l=hnNoRep(st,'v',L_VOW,5);return r<.35?hnLetterQ(l,Math.random()<.5,L_VOW):r<.7?hnSoundQ(l,L_VOW):hnSylQ()}},
- {name:'Vowel signs',icon:'का',desc:'Endless: read consonant + vowel-sign syllables (कि, की, कु, कू…).',g:()=>hnSylQ()},
- {name:'Word meanings',icon:'?',desc:'Endless: Hindi word → English meaning, and back.',g:(i,st)=>hnMeanQ(st)},
- {name:'Type it',icon:'⌨',desc:'Endless: type the Hindi letter for a sound, or the word for an English meaning. Needs a Hindi keyboard.',g:(i,st)=>hnTypeQ(st)},
- {name:'Hear the word',icon:'👂',desc:'Endless: hear a common word, then pick how it is spelled or what it means.',g:(i,st)=>Math.random()<.5?hnHearWordQ(st):hnHearMeanQ(st)},
- {name:'Hear and type',icon:'✎',desc:'Endless dictation: hear a word and type it in Hindi.',g:(i,st)=>hnHearTypeQ(st)},
- {name:'Devanagari digits',icon:'१',desc:'Endless: read numbers written in Devanagari digits (०–९).',g:()=>hnDigitQ()},
- {name:'Mixed test',icon:'✓',n:20,desc:'20 questions mixing everything above (seeing, hearing, meaning and typing), then your score and the misses.',g:(i,st)=>pick(HN_MIX)(st)}];
+const DRILLS=lgDrills();
 //</core>
 document.head.insertAdjacentHTML('beforeend',`<style>.hd{font-size:1.3em;line-height:1.6}.opt .hd,.opt{font-feature-settings:normal}.gsay{display:inline-flex;gap:6px;margin:6px 0;flex-wrap:wrap}.gsay .btn{min-height:40px;padding:6px 14px}.gsay .btn.on{outline:2px solid var(--hi)}.hrom{display:block;font-size:.72em;font-style:italic;opacity:.7;margin-top:2px}</style>`);
 // the options and answers are plain Hindi strings: give them the bigger script size too

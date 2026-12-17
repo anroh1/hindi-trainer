@@ -387,7 +387,7 @@ function drillAct(a){const c=cur;if(!c||c.type!=='drill')return;
   if(a==='xstop'){if(c.i){c.done=true;render()}else{cur={type:'phub'};render()}return}
   if(a==='xcheck'){if(c.fb)return;const v=readAns(c.q);if(c.q.kind!=='multi'&&v==='')return;const ok=grade(c.q,v).ok;c.i++;
     if(ok){c.ok++;c.streak++;c.best=Math.max(c.best,c.streak)}else{c.streak=0;c.miss.push(`${c.q.q.replace(/<br>.*$/,'')} → <span class="m">${c.q.show}</span>`)}
-    c.fb=ok?`<div class="fb ok" role="status"><h4>Right</h4>${c.q.steps?.length?stepsHTML(c.q.steps):''}</div>`:`<div class="fb no" role="status"><h4>Not quite</h4><div>Answer: <span class="m">${c.q.show}</span></div>${stepsHTML(c.q.steps||[])}</div>`;
+    c.fb=ok?`<div class="fb ok" role="status"><h4>Right</h4>${c.q.steps?.length?stepsHTML(c.q.steps):''}</div>`:(()=>{const y=yours(c.q,v);return `<div class="fb no" role="status"><h4>Not quite</h4>${y!=null?`<div>Your answer: <span class="m">${y===''?'(blank)':esc(y)}</span></div>`:''}<div>Answer: <span class="m">${c.q.show}</span></div>${c.q.why&&y&&c.q.why[y]?`<p class="why">${c.q.why[y]}</p>`:''}${stepsHTML(c.q.steps||[])}</div>`})();
     lastRaw=v;render();const rv=v;if($('#in0')){$('#in0').value=rv;$('#in0').readOnly=true}else{const o=document.querySelector(`.opt[data-j="${rv}"]`);if(o)o.setAttribute('aria-pressed','true');document.querySelectorAll('.opt').forEach(x=>x.disabled=true)}const n=document.querySelector('[data-a=xnext]');if(n)n.focus({preventScroll:true});return}
   if(a==='xnext'){if(c.d.n&&c.i>=c.d.n){c.done=true;render();return}c.fb=null;lastRaw=null;c.q=c.d.g(c.i,c.st);render()}}
 function diagQ(id){const t=TOP[id];const kp=t.kp.filter(k=>k.g().kind!=='mcq');return freshQ((kp.length?kp[kp.length-1]:t.kp[t.kp.length-1]).g,cur)}
