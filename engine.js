@@ -36,9 +36,13 @@ function rep(id,raw,quality){const s=st(id),t=Date.now(),mn=memNow(id,t),failed=
   const over=s.st==='learned'?((t-s.last)/DAY)/Ivl(s.rep):0,decay=1+Math.max(0,over-1)*.5;
   const sp=speedOf(id);s.speed=clamp(sp*(failed?.8:quality>=1?1.1:1),.5,2);
   s.rep=Math.max(0,s.rep+sp*decay**failed*d);
-  s.mem=failed?.75:Math.min(1,Math.max(mn+raw,.5+.5*raw));s.last=t;s.st='learned'; // a pass always leaves memory above the review line, more for a stronger pass
+  s.mem=failed?.75:memAfter(mn,raw);s.last=t;s.st='learned'; // a pass always leaves memory above the review line, more for a stronger pass
   if(!failed)flowDown(id,raw>0?raw:0,t);else flowUp(id,t)}
-function flowDown(id,raw,t){for(const [e,w] of Object.entries(FLOW[id])){const z=S.t[e];if(!z||z.st!=='learned'||(z.speed||1)<1)continue;const c=w*raw,mn=memNow(e,t);const d=c*clamp((1-mn)/.5,0,1);z.rep+=(z.speed||1)*d;z.mem=Math.min(1,mn+c*(1-mn));z.last=t}}
+// implicit credit: the explicit update scaled by the encompassing weight w, so a full encompassing (w=1) is a full repetition and partial ones fade.
+// Discounted when early (high memory); topics with speed < 1 get none and are reviewed explicitly.
+const memAfter=(mn,raw)=>Math.min(1,Math.max(mn+raw,.5+.5*raw));
+const implicitMem=(mn,raw,w)=>mn+w*Math.max(0,memAfter(mn,raw)-mn);
+function flowDown(id,raw,t){for(const [e,w] of Object.entries(FLOW[id])){const z=S.t[e];if(!z||z.st!=='learned'||(z.speed||1)<1)continue;const mn=memNow(e,t);const d=w*raw*clamp((1-mn)/.5,0,1);z.rep+=(z.speed||1)*d;z.mem=implicitMem(mn,raw,w);z.last=t}}
 function flowUp(id,t){for(const [p,w] of Object.entries(UP[id]||{})){const z=S.t[p];if(!z||z.st!=='learned')continue;z.mem=memNow(p,t)*(1-.5*w);z.last=t}}
 // XP: the ONE place amounts live. Task cards show these and the awards pay them, so they can't drift apart.
 const QUIZ_N=8;  // questions in a normal quiz (its card shows XP.quizQ per question)
@@ -47,10 +51,12 @@ function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});if(S.log.lengt
 
 // task selection: compression → quiz → frontier (fend-off, non-interference, breadth)
 const REV_CAP=MOD.revCap??4,LIST_CAP=5,REV_NEED=3; // fallback review size
-// a review covers a due topic when it fully contains it (a mixed lesson contains its pieces); that topic is then not listed on its own
-const revCovers=(id,t=Date.now())=>T.filter(x=>x.id!==id&&isDue(x.id,t)&&(FLOW[id][x.id]||0)>=.9&&(S.t[x.id].speed||1)>=1).map(x=>x.id);
-// review length: about one question per 6 in the lesson at best case (min 3), +1 per due topic it covers, max 6. Pass = that many right; fail = revWL wrong.
-const revSize=id=>clamp(Math.max(3,Math.ceil(TOP[id].kp.reduce((a,k)=>a+kpBest(k),0)/6))+revCovers(id).length,3,6);
+// Repetition compression: the due reviews a task would knock out with its implicit credit, assuming an ordinary pass
+// (raw .75 for a review, 1 for a finished lesson). Knocked out = memory left clearly above the review line (> .6).
+const RAW_PASS=.75;
+const knocks=(id,raw,t=Date.now())=>Object.entries(FLOW[id]||{}).filter(([e,w])=>{const z=S.t[e];return z&&z.st==='learned'&&(z.speed||1)>=1&&isDue(e,t)&&implicitMem(memNow(e,t),raw,w)>.6}).map(([e])=>e);
+// review length scales with the lesson: about one question per 5 it had at best case, 3 to 5 (Math Academy: 3-5). Pass = that many right; fail = revWL wrong.
+const revSize=id=>clamp(Math.ceil(TOP[id].kp.reduce((a,k)=>a+kpBest(k),0)/5),3,5);
 const revWL=n=>n<=3?3:Math.ceil(n/2)+1;
 // reviews done back to back since the last lesson, quiz or mock (question entries don't break the run)
 function revRun(){let n=0;for(let i=S.log.length-1;i>=0;i--){const k=S.log[i].k;if(k==='q'||k==='diag')continue;if(k==='review'){n++;continue}break}return n}
@@ -61,7 +67,7 @@ function nextTask(){const t=Date.now();S.remed=S.remed.filter(learned);
   {const rr=revRun(),lp=rr>=REV_CAP&&lessonPick();if(lp)return {type:'lesson',id:lp,cap:rr,why:`You've done ${rr} reviews in a row, so here's something new. Your reviews are still listed below and will keep.`}}
   if(S.remed.length)return {type:'review',id:S.remed[0],why:'Remedial review: this is a key prerequisite for something you got stuck on.'};
   const due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);
-  const covers=(id,self)=>(self?1:0)+due.filter(d=>d!==id&&(FLOW[id][d]||0)>=.5&&(S.t[d].speed||1)>=1).length;
+  const covers=(id,self)=>(self?1:0)+knocks(id,self?RAW_PASS:1,t).filter(d=>d!==id).length;
   if(due.length){let best=null;for(const id of due){const c=covers(id,true),od=t-dueAt(id);if(!best||c>best.c||(c===best.c&&od>best.od))best={id,c,od,type:'review'}}
     for(const x of T)if(frontier(x.id)&&!cool(x.id)){const c=covers(x.id,false);if(c>best.c)best={id:x.id,c,type:'lesson'}}
     return best.type==='lesson'?{type:'lesson',id:best.id,why:`New lesson. It also refreshes ${best.c} due review${best.c>1?'s':''}, which saves you doing them separately.`}:{type:'review',id:best.id,why:best.c>1?`Review due. Passing it also counts for ${best.c-1} other due topic${best.c>2?'s':''}.`:'Review due. Your memory of this is starting to fade, which is when a review strengthens it most.'}}
@@ -159,7 +165,9 @@ function taskList(){const t=Date.now();NT=nextTask();
   const les=T.filter(x=>frontier(x.id)&&!cool(x.id)).map(x=>({type:'lesson',id:x.id,at:openedAt(x.id),o:DEPTH[x.id]}))
     .sort((a,b)=>a.at-b.at||a.o-b.o);
   let rev=T.filter(x=>isDue(x.id,t)).map(x=>({type:'review',id:x.id,at:dueAt(x.id)})).sort((a,b)=>a.at-b.at);
-  {const cov=new Set(rev.flatMap(r=>revCovers(r.id,t)));rev=rev.filter(r=>!cov.has(r.id))}
+  // compression: greedily keep the review that knocks out the most other due reviews; anything it knocks out isn't listed
+  {const left=new Set(rev.map(r=>r.id)),keep=new Set();while(left.size){let b=null,bn=-1;for(const r of rev)if(left.has(r.id)){const n=knocks(r.id,RAW_PASS,t).filter(e=>left.has(e)).length;if(n>bn){b=r.id;bn=n}}
+    keep.add(b);left.delete(b);knocks(b,RAW_PASS,t).forEach(e=>left.delete(e))}rev=rev.filter(r=>keep.has(r.id))}
   // never more than REV_CAP reviews in a row: after k in a row, show at most REV_CAP-k; at the cap reviews wait until a lesson is done
   if(les.length)rev=rev.slice(0,Math.max(0,REV_CAP-revRun()));
   const nl=Math.min(les.length,Math.max(LIST_CAP-rev.length,3)),nr=Math.min(rev.length,LIST_CAP-nl);
@@ -343,7 +351,7 @@ function lessonQ(c){const k=TOP[c.id].kp[c.k],it=kpItems(k);c.ci=null;if(!it)ret
   const i=pick(cand);c.li=c.ci=i;return freshQ(()=>kpGi(k)(it[i],c.cov[i]),c)}
 function covPips(c,k){const it=kpItems(k),n=kpCover(k),d=it.reduce((a,_,i)=>a+Math.min(c.cov?c.cov[i]||0:0,n),0),L=kpLimit(k);return `<span class="pips" aria-label="${d} of ${it.length*n} answered, ${c.wrong} of ${L} mistakes" title="Each of the ${it.length} items needs ${n} right answer${n>1?'s':''}; a miss resets that item. ${endRule(k).replace(/^a/,'A')}.">${d}/${it.length*n}${c.wrong?` · <span style="color:var(--bad,#c33)">${c.wrong}/${L} ✕</span>`:''}</span>`}
 function startLesson(id){cur={type:'lesson',id,k:0,ph:'teach',streak:0,wrong:0,mist:0,hist:[],segs:[],qn:0,seen:[],t0:Date.now(),tl:Date.now(),rec:[]};cur.ex=freshQ(TOP[id].kp[0].g,cur);render()}
-function startReview(id){const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),covers:revCovers(id)};cur.qs=[...Array(need).keys()].map(i=>freshQ(TOP[id].kp[kps[i%kps.length]].g,cur));render()}
+function startReview(id){const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),due0:T.filter(x=>x.id!==id&&isDue(x.id)).map(x=>x.id)};cur.qs=[...Array(need).keys()].map(i=>freshQ(TOP[id].kp[kps[i%kps.length]].g,cur));render()}
 function startQuiz(mock){let pool=mock?T.slice():T.filter(x=>learned(x.id));if(!pool.length){cur={type:'msg',h:'Nothing to quiz yet',p:'Learn a few skills first. Quizzes only cover what you have learned.'};render();return}
   const n=mock?MOD.mock.n:Math.min(QUIZ_N,Math.max(4,pool.length));const items=[];const w=x=>mock?1:1/(1+(S.t[x.id].rep||0));
   const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4)items.push({id:pk.id,q:pick(pk.kp).g()})}
@@ -411,11 +419,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   if(a==='rnext'){c.hist.push(qDone(c.i+1,c.qs[c.i],c.fb+(c.peek?exHTML(c.pex):'')));c.segs.push(c.lok?'ok':'no');c.fb='';c.peek=false;c.i++;c.tl=Date.now();const n=c.res.filter(Boolean).length,w=c.res.length-n;
     const N=c.need||REV_NEED,W=c.wl||REV_NEED;if(n<N&&w<W){if(!c.qs[c.i])c.qs.push(freshQ(TOP[c.id].kp[c.kps[c.i%c.kps.length]].g,c));render();return}
     const pass=n>=N,run2=c.res.some((x,i)=>x&&c.res[i+1]),strength=!pass?0:w===0?1:w===1?.75:run2?.55:.4;
-    const t=TOP[c.id],s=st(c.id);rep(c.id,pass?strength:(n===0?-1:-.5),w===0?1:.5);if(pass)for(const x of c.covers||[])if(learned(x)){rep(x,strength,w===0?1:.5);st(x).rfail=0}
+    const t=TOP[c.id],s=st(c.id);rep(c.id,pass?strength:(n===0?-1:-.5),w===0?1:.5);const kn=pass?(c.due0||[]).filter(x=>!isDue(x)):[];
     let demoted=false;if(pass)s.rfail=0;else{s.rfail=(s.rfail||0)+1;if(s.rfail>=2){s.st='new';s.rep=0;s.mem=0;s.ev=0;s.last=s.demoted=Date.now();s.rfail=0;demoted=true}}
     S.remed=S.remed.filter(x=>x!==c.id);S.recent.push(t.s);S.recent=S.recent.slice(-4);addLog('review',c.id,pass?1:0,pass?XP.reviewPass:0);pastSave(c,'review');save();
     const lab=w===0?'Strong pass':w===1?'Pass':run2?'Weak pass':'Weakest pass';
-    cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right. The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${(c.covers||[]).length?` It also counted as the review for ${c.covers.map(x=>TOP[x].n).join(' and ')}.`:''}${Object.keys(FLOW[c.id]).filter(x=>learned(x)&&!(c.covers||[]).includes(x)).length?' Simpler skills it contains got partial credit too.':''}`:demoted?`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`:`${n} of ${c.res.length} right. It'll come back in a few hours. Miss the next review too and it goes back to being a lesson.`};render();return}
+    cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right. The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${kn.length?` It also counted as the review for ${kn.map(x=>TOP[x].n).join(' and ')}, which ${kn.length>1?'were':'was'} due.`:''}${Object.keys(FLOW[c.id]).filter(x=>learned(x)&&!kn.includes(x)).length?' Simpler skills it contains got partial credit too.':''}`:demoted?`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`:`${n} of ${c.res.length} right. It'll come back in a few hours. Miss the next review too and it goes back to being a lesson.`};render();return}
   if(a==='qnext'||a==='qskip'){const it=c.items[c.i];const v=a==='qskip'?'':readAns(it.q);if(a==='qnext'&&!(Array.isArray(v)?v.some(x=>x.trim()):String(v).trim())){const n=$('#qwarn');if(n)n.textContent='Type an answer first, or press Skip.';return}c.raw=c.raw||[];c.raw[c.i]=v;c.res[c.i]=a==='qskip'?false:grade(it.q,v).ok;c.i++;if(c.i>=c.items.length)finishQuiz();else render();return}
   if(a==='dcheck'||a==='dknow'){const q=c.q,v=a==='dknow'?null:readAns(q);if(a==='dcheck'&&q.kind!=='multi'&&v==='')return;const ok=a==='dcheck'&&grade(q,v).ok;const id=c.order[c.i];lastRaw=v;
     let also=[];if(ok){also=evidence(id,q.kind==='mcq'?.5:1).filter(e=>e!==id)}
