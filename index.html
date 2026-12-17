@@ -100,6 +100,11 @@ input[type=text]:focus{outline:none;border-color:var(--acc)}
 .opt[aria-pressed=true]{border-color:var(--ink);background:var(--plane)}
 .opt kbd{display:inline-grid;place-items:center;min-width:24px;height:24px;margin-right:12px;border:1px solid var(--line);border-radius:5px;font:600 13px "JetBrains Mono",monospace;color:var(--mut)}
 .opt[aria-pressed=true] kbd{border-color:var(--ink);color:var(--ink)}
+.popt{border:2px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;opacity:.75}
+.popt kbd{display:inline-grid;place-items:center;min-width:24px;height:24px;margin-right:12px;border:1px solid var(--line);border-radius:5px;font:600 13px "JetBrains Mono",monospace;color:var(--mut)}
+.popt.me{opacity:1;background:var(--plane)}
+.popt.ok{opacity:1;border-color:var(--good)}
+.popt.no{border-color:var(--bad)}
 .fb{border-radius:8px;padding:12px 16px;margin:12px 0;border:2px solid}
 .fbx{margin-top:10px;gap:8px}.fbx .btn{font-size:14px;padding:6px 12px;min-height:36px}.cpy{width:100%;min-height:90px;margin-top:8px}
 .fb.ok{border-color:var(--good)}.fb.no{border-color:var(--bad)}
@@ -191,7 +196,7 @@ body.hubonly .conly{display:none!important}
 .cc.next{border:2px solid var(--acc)}.cc .code{font-size:13px;color:var(--mut)}.cc .nm{font-size:19px;font-weight:700;line-height:1.2}
 .cc .when{font-size:14px}.cc .when b{white-space:nowrap}.cc .ft{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
 .cc .ubar{margin-top:2px}.cc .tag{font-size:12px;color:var(--acc)}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v1.1.3";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v1.1.3 \u00b7 16 Dec 2026, 18:56";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&window.hnUpdateReady)hnUpdateReady()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}))</script><script src=gistsync.js></script>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v1.2.0";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v1.2.0 \u00b7 17 Dec 2026, 16:42";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&window.hnUpdateReady)hnUpdateReady()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}))</script><script src=gistsync.js></script>
 </head><body>
 <header><h1 id="hh">Exam trainers</h1>
 <div class="meta conly"><span id="countdown"></span><span>XP today <b id="xpday">0</b></span></div>
