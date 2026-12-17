@@ -219,7 +219,7 @@ const big=(s,e=1.8)=>hd(`<span style="font-size:${e}em">${s}</span>`);
 function hnLetterQ(l,dir,pool=L_ALL){const w=hnNear(l,pool);
   return dir?mcq(`Which letter says ${rm(l[1])} (${l[2]})?`,l[0],w.map(x=>x[0]),[`${rm(l[1])} = ${hd(l[0])}: ${l[2]}.${CONF[l[0]]?` Don't mix it up with ${hd(CONF[l[0]])}.`:''} ${say(l[0])}`])
    :mcq(`What sound is ${big(l[0])}?`,l[1],w.map(x=>x[1]),[`${hd(l[0])} = ${lSay(l)}. ${say(l[0])}`])}
-function hnSoundQ(l){const w=hnNear(l,L_ALL);return mcq(sayQ(l[0],'Which letter did you hear?'),l[0],w.map(x=>x[0]),[`You heard ${hd(l[0])}: ${lSay(l)}.`])}
+function hnSoundQ(l,pool=L_ALL){const w=hnNear(l,pool);return mcq(sayQ(l[0],'Which letter did you hear?'),l[0],w.map(x=>x[0]),[`You heard ${hd(l[0])}: ${lSay(l)}.`])}
 const hnWordRomQ=(w,pool)=>hnQ(`How do you say ${hd(w)}?`,hnRom(w),[...hnMut(w).map(hnRom),...shuf(pool).slice(0,3).map(hnRom)],[`${hd(w)} = ${rm(hnRom(w))}. ${say(w)}`]);
 
 // ---------- coverage parts: each item must be answered right `cover` times before the part ends ----------
@@ -713,6 +713,7 @@ const DRILLS=[
  {name:'Letter match',icon:'अ',desc:'Endless: match Hindi letters with their sounds, both ways.',g:(i,st)=>hnLetterQ(hnNoRep(st,'l',L_ALL),Math.random()<.4)},
  {name:'Character test',icon:'✓',n:20,desc:'20 different letters, one try each. Pick the right sound for each, then see your score and the ones you missed.',g:(i,st)=>{if(!st.order)st.order=shuf(L_ALL).slice(0,20);return hnLetterQ(st.order[i],false)}},
  {name:'Sound match',icon:'▶',desc:'Endless: hear a letter, then pick it. Links the sounds to the shapes.',g:(i,st)=>hnSoundQ(hnNoRep(st,'s',L_ALL))},
+ {name:'Vowels',icon:'अ',desc:'Endless, vowels only: vowel letters (अ आ इ ई…) by sight and by ear, and vowel signs on consonants.',g:(i,st)=>{const r=Math.random(),l=hnNoRep(st,'v',L_VOW,5);return r<.35?hnLetterQ(l,Math.random()<.5,L_VOW):r<.7?hnSoundQ(l,L_VOW):hnSylQ()}},
  {name:'Vowel signs',icon:'का',desc:'Endless: read consonant + vowel-sign syllables (कि, की, कु, कू…).',g:()=>hnSylQ()},
  {name:'Word meanings',icon:'?',desc:'Endless: Hindi word → English meaning, and back.',g:(i,st)=>hnMeanQ(st)},
  {name:'Type it',icon:'⌨',desc:'Endless: type the Hindi letter for a sound, or the word for an English meaning. Needs a Hindi keyboard.',g:(i,st)=>hnTypeQ(st)},
@@ -727,7 +728,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>.hd{font-size:1.3em;line-he
 // Never in Reading or Writing questions or the drills: there the script is what's being tested.
 const hnCurId=()=>{if(typeof cur==='undefined'||!cur)return null;if(cur.type==='diag')return cur.order[cur.i];if(cur.id)return cur.id;const it=cur.items&&cur.items[cur.i];return it&&(it.id||it.tid)||null};
 const hnHelp=()=>{if(typeof learned==='function'&&learned('r2d'))return false;const t=T.find(x=>x.id===hnCurId());return !!t&&!['R','W'].includes(t.s)};
-(()=>{const mo=new MutationObserver(()=>{const help=hnHelp();document.querySelectorAll('#run .opt:not([data-g]),#run .m:not([data-g])').forEach(e=>{e.dataset.g=1;if(/[ऀ-ॿ]/.test(e.textContent)){e.style.fontSize='1.15em';
+(()=>{const mo=new MutationObserver(()=>{const help=hnHelp();document.querySelectorAll('#run .opt:not([data-g]),#run .popt:not([data-g]),#run .m:not([data-g])').forEach(e=>{e.dataset.g=1;if(/[ऀ-ॿ]/.test(e.textContent)){e.style.fontSize='1.15em';
   if(help&&e.classList.contains('opt')){const tx=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();if(tx)e.insertAdjacentHTML('beforeend',`<span class="hrom">${hnRom(tx)}</span>`)}}})});const r=document.getElementById('run');if(r)mo.observe(r,{childList:true,subtree:true})})();
 // audio: ▶ Play / Slow buttons; dialogues play line by line
 let HN_A=null;

@@ -46,7 +46,12 @@ const XP={lessonDone:5,lessonPart:2,reviewQ:1,reviewPass:3,quizQ:2,diag:1};
 function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});if(S.log.length>500)S.log.splice(0,S.log.length-500);S.xp+=xp}
 
 // task selection: compression → quiz → frontier (fend-off, non-interference, breadth)
-const REV_CAP=MOD.revCap??4,LIST_CAP=5,REV_NEED=3; // a review: 3 questions, +1 per miss (max 5); pass = 3 right
+const REV_CAP=MOD.revCap??4,LIST_CAP=5,REV_NEED=3; // fallback review size
+// a review covers a due topic when it fully contains it (a mixed lesson contains its pieces); that topic is then not listed on its own
+const revCovers=(id,t=Date.now())=>T.filter(x=>x.id!==id&&isDue(x.id,t)&&(FLOW[id][x.id]||0)>=.9&&(S.t[x.id].speed||1)>=1).map(x=>x.id);
+// review length: about one question per 6 in the lesson at best case (min 3), +1 per due topic it covers, max 6. Pass = that many right; fail = revWL wrong.
+const revSize=id=>clamp(Math.max(3,Math.ceil(TOP[id].kp.reduce((a,k)=>a+kpBest(k),0)/6))+revCovers(id).length,3,6);
+const revWL=n=>n<=3?3:Math.ceil(n/2)+1;
 // reviews done back to back since the last lesson, quiz or mock (question entries don't break the run)
 function revRun(){let n=0;for(let i=S.log.length-1;i>=0;i--){const k=S.log[i].k;if(k==='q'||k==='diag')continue;if(k==='review'){n++;continue}break}return n}
 function lessonPick(){const t=Date.now(),due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);let best=null;
@@ -154,6 +159,7 @@ function taskList(){const t=Date.now();NT=nextTask();
   const les=T.filter(x=>frontier(x.id)&&!cool(x.id)).map(x=>({type:'lesson',id:x.id,at:openedAt(x.id),o:DEPTH[x.id]}))
     .sort((a,b)=>a.at-b.at||a.o-b.o);
   let rev=T.filter(x=>isDue(x.id,t)).map(x=>({type:'review',id:x.id,at:dueAt(x.id)})).sort((a,b)=>a.at-b.at);
+  {const cov=new Set(rev.flatMap(r=>revCovers(r.id,t)));rev=rev.filter(r=>!cov.has(r.id))}
   // never more than REV_CAP reviews in a row: after k in a row, show at most REV_CAP-k; at the cap reviews wait until a lesson is done
   if(les.length)rev=rev.slice(0,Math.max(0,REV_CAP-revRun()));
   const nl=Math.min(les.length,Math.max(LIST_CAP-rev.length,3)),nr=Math.min(rev.length,LIST_CAP-nl);
@@ -162,7 +168,7 @@ function taskList(){const t=Date.now();NT=nextTask();
   return L}
 // a lesson earns 5 for finishing plus 2 per part: XP is paid for the first 2 right answers in each part (longer coverage parts and retries earn no extra)
 const lessonXP=id=>XP.lessonDone+XP.lessonPart*TOP[id].kp.length;
-const xpEst=l=>l.type==='lesson'?lessonXP(l.id):l.type==='review'?XP.reviewQ*REV_NEED+XP.reviewPass:XP.quizQ*QUIZ_N;
+const xpEst=l=>l.type==='lesson'?lessonXP(l.id):l.type==='review'?XP.reviewQ*revSize(l.id)+XP.reviewPass:XP.quizQ*QUIZ_N;
 function taskCard(l){const tp=l.id?TOP[l.id]:null,lab={review:'Review',lesson:'Lesson',quiz:'Quiz'}[l.type],fail=tp&&S.t[l.id]?.st==='failed';
   const bar=''; // v2.9: no memory bar on review cards (it read as a half-done review)
   return `<button class="task" data-a="task" data-t="${l.type}" data-id="${l.id||''}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${l.type==='quiz'?'◷':'🔓'}</span>${lab}</span><span class="tx">${xpEst(l)} XP</span></span>${tp?`<span class="tsub">${STR[tp.s]}</span><span class="tname">${tp.n}</span>`:'<span class="tname">Timed mixed quiz on everything you\'ve learned</span>'}${bar?`<span class="prow">${bar}</span>`:''}${fail?'<span class="note">Paused earlier; second attempts usually pass.</span>':''}${l.type==='lesson'&&S.t[l.id]?.ev>0?`<span class="note">${Math.round(S.t[l.id].ev*100)}% already shown in placement or the mock test</span>`:''}</button>`}
@@ -218,10 +224,10 @@ const teachIn=(t,k,ex)=>`<h3 class="ph">Part ${k+1}: ${t.kp[k].n}</h3><div class
 const PAST_KEY=KEY+'-past',PAST_CAP=80;
 const pastAll=()=>{try{return JSON.parse(localStorage.getItem(PAST_KEY)||'[]')}catch(e){return []}};
 function pastRec(c,kp,q,ok){const now=Date.now();(c.rec=c.rec||[]).push({kp,ok,at:now,dt:now-(c.tl||now),q:q.q,fb:c.fb.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'')})}
-function pastSave(c,k){if(!c.rec||!c.rec.length)return;const L=pastAll(),t=S.log[S.log.length-1].t;L.push({t,t0:c.t0,k,id:c.id,items:c.rec});
+function pastSave(c,k){if(!c.rec||!c.rec.length)return;const L=pastAll(),t=S.log[S.log.length-1].t;L.push({t,t0:c.t0,k,id:c.id,items:c.rec,need:c.need});
   while(L.length>PAST_CAP)L.shift();for(;;){try{localStorage.setItem(PAST_KEY,JSON.stringify(L));break}catch(e){if(L.length<=1)break;L.shift()}}}
 const fmtEl=ms=>{const s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${String(m).padStart(2,'0')}m`:`${m}m ${String(s%60).padStart(2,'0')}s`};
-function pastHTML(r,xp){const t=TOP[r.id],lab={lesson:'Lesson',lessonfail:'Lesson (paused)',review:'Review'}[r.k],good=r.k==='lessonfail'?0:r.k==='review'?r.items.filter(i=>i.ok).length>=REV_NEED:1;
+function pastHTML(r,xp){const t=TOP[r.id],lab={lesson:'Lesson',lessonfail:'Lesson (paused)',review:'Review'}[r.k],good=r.k==='lessonfail'?0:r.k==='review'?r.items.filter(i=>i.ok).length>=(r.need||REV_NEED):1;
   const when=x=>new Date(x).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const qh=(it,n)=>`<div class="card pq"><div class="qh">${n}.${r.k==='review'&&t.kp[it.kp]?` ${t.kp[it.kp].n}`:''}</div><div class="q">${it.q}</div>
     <div class="pmeta"><span>${when(it.at)} · ${fmtEl(it.dt)}</span><b class="${it.ok?'okc':'noc'}">${it.ok?'Correct':'Incorrect'}</b></div>
@@ -232,7 +238,8 @@ function pastHTML(r,xp){const t=TOP[r.id],lab={lesson:'Lesson',lessonfail:'Lesso
    <div class="top" style="margin-top:10px"><span><span class="ck ${good?'ok':'no'}">${good?'✓':'✗'}</span> <b>${lab}</b> · ${STR[t.s]}</span></div><h3 style="margin:.3em 0">${t.n}</h3>
    <p class="note">Finished ${when(r.t)} · ${fmtEl(r.t-r.t0)} from start to finish · ${r.items.filter(i=>i.ok).length} of ${r.items.length} right</p>
    ${t.pre.length?`<p class="note"><b>Builds on:</b> ${t.pre.map(p=>`${learned(p)?'✓':'○'} ${TOP[p].n}`).join(' · ')}</p>`:''}</div>${body}`}
-const qDone=(n,q,fb)=>`<section class="stp past"><div class="qh">Question ${n}</div><div class="q">${q.q}</div>${fb}</section>`;
+const pastOpts=(q,raw)=>q.kind!=='mcq'?'':`<div class="opts popts">${q.ch.map((c,j)=>{const me=raw!=null&&raw!==''&&+raw===j,ok=j===q.ans;return `<div class="popt${me?' me':''}${ok?' ok':me?' no':''}"><kbd>${j+1}</kbd>${c}</div>`}).join('')}</div>`;
+const qDone=(n,q,fb,raw=lastRaw)=>`<section class="stp past"><div class="qh">Question ${n}</div><div class="q">${q.q}</div>${pastOpts(q,raw)}${fb}</section>`;
 function segBar(segs,extra){const lab={t:'Explanation and example',ok:'Correct',no:'Incorrect'};if(typeof extra==='number')extra=Array(extra).fill('q');const N=segs.length+1+extra.length;return `<span class="segs${N>48?' xs':N>24?' sm':''}" title="${N} steps">${segs.map((x,i)=>`<button class="sg ${x}" data-a="seg" data-i="${i}" aria-label="${lab[x]}: go to it" title="${lab[x]}"></button>`).join('')}<button class="sg cur" data-a="seg" data-i="act" aria-label="Current step: go to it" title="Current step"></button>${extra.map(x=>`<i class="sg${x==='t'?' ft':''}"></i>`).join('')}</span>`}
 // steps still to come, assuming every answer from here on is right: a miss adds to it (coverage resets that item, a streak part needs 2 in a row again)
 const kpNeed=k=>{const it=kpItems(k);return it?it.length*kpCover(k):2};
@@ -240,7 +247,7 @@ function lessonLeft(c){const t=TOP[c.id],k=t.kp[c.k],it=kpItems(k);let out=[];
   if(c.ph==='teach')out=Array(kpNeed(k)).fill('q');
   else{const left=it?it.reduce((a,_,i)=>a+Math.max(0,kpCover(k)-((c.cov||[])[i]||0)),0):Math.max(0,2-c.streak);out=Array(Math.max(0,c.ph==='q'?left-1:left)).fill('q')}
   for(let j=c.k+1;j<t.kp.length;j++)out.push('t',...Array(kpNeed(t.kp[j])).fill('q'));return out}
-function reviewLeft(c){const n=c.res.filter(Boolean).length,w=c.res.length-n;if(c.fb)return n>=REV_NEED||w>=REV_NEED?0:REV_NEED-n;return Math.max(0,REV_NEED-n-1)}
+function reviewLeft(c){const N=c.need||REV_NEED,W=c.wl||REV_NEED,n=c.res.filter(Boolean).length,w=c.res.length-n;if(c.fb)return n>=N||w>=W?0:N-n;return Math.max(0,N-n-1)}
 function syncFlags(){document.querySelectorAll('[data-a=flag]').forEach(b=>{const f=FBQ[+b.dataset.fi];if(!f)return;const q=qRec('',f.id,f.q,f.raw).q,x=(S.flags||[]).find(z=>z.id===f.id&&z.q===q);if(x){b.dataset.ft=x.t;b.textContent=x.undone?'Flag removed · answer looks wrong?':'Flagged for Claude to check · click to undo'}})}
 function focusIn(){const e=$('#in0')||document.querySelector('.opt');if(e)e.focus({preventScroll:false})}
 
@@ -336,7 +343,7 @@ function lessonQ(c){const k=TOP[c.id].kp[c.k],it=kpItems(k);c.ci=null;if(!it)ret
   const i=pick(cand);c.li=c.ci=i;return freshQ(()=>kpGi(k)(it[i],c.cov[i]),c)}
 function covPips(c,k){const it=kpItems(k),n=kpCover(k),d=it.reduce((a,_,i)=>a+Math.min(c.cov?c.cov[i]||0:0,n),0),L=kpLimit(k);return `<span class="pips" aria-label="${d} of ${it.length*n} answered, ${c.wrong} of ${L} mistakes" title="Each of the ${it.length} items needs ${n} right answer${n>1?'s':''}; a miss resets that item. ${endRule(k).replace(/^a/,'A')}.">${d}/${it.length*n}${c.wrong?` · <span style="color:var(--bad,#c33)">${c.wrong}/${L} ✕</span>`:''}</span>`}
 function startLesson(id){cur={type:'lesson',id,k:0,ph:'teach',streak:0,wrong:0,mist:0,hist:[],segs:[],qn:0,seen:[],t0:Date.now(),tl:Date.now(),rec:[]};cur.ex=freshQ(TOP[id].kp[0].g,cur);render()}
-function startReview(id){const kps=shuf(TOP[id].kp.map((_,i)=>i));cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[]};cur.qs=[0,1,2].map(i=>freshQ(TOP[id].kp[kps[i%kps.length]].g,cur));render()}
+function startReview(id){const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),covers:revCovers(id)};cur.qs=[...Array(need).keys()].map(i=>freshQ(TOP[id].kp[kps[i%kps.length]].g,cur));render()}
 function startQuiz(mock){let pool=mock?T.slice():T.filter(x=>learned(x.id));if(!pool.length){cur={type:'msg',h:'Nothing to quiz yet',p:'Learn a few skills first. Quizzes only cover what you have learned.'};render();return}
   const n=mock?MOD.mock.n:Math.min(QUIZ_N,Math.max(4,pool.length));const items=[];const w=x=>mock?1:1/(1+(S.t[x.id].rep||0));
   const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4)items.push({id:pk.id,q:pick(pk.kp).g()})}
@@ -402,13 +409,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   if(a==='rpeek'){c.peek=true;c.pex=TOP[c.id].kp[c.kps[c.i%c.kps.length]].g();render();return}
   if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);lastRaw=v;if(q.kind!=='multi'&&v==='')return;const g=grade(q,v);const ok=g.ok&&!c.peek;c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g)+(g.ok&&c.peek?'<p class="note">Right, but you peeked, so it counts as a miss.</p>':'');pastRec(c,c.kps[c.i%c.kps.length],q,ok);if(ok)addLog('q',c.id,1,XP.reviewQ);else noteMiss(c.peek&&g.ok?'review (peeked)':'review',c.id,q,v);render();return}
   if(a==='rnext'){c.hist.push(qDone(c.i+1,c.qs[c.i],c.fb+(c.peek?exHTML(c.pex):'')));c.segs.push(c.lok?'ok':'no');c.fb='';c.peek=false;c.i++;c.tl=Date.now();const n=c.res.filter(Boolean).length,w=c.res.length-n;
-    if(n<REV_NEED&&w<REV_NEED){if(!c.qs[c.i])c.qs.push(freshQ(TOP[c.id].kp[c.kps[c.i%c.kps.length]].g,c));render();return}
-    const pass=n>=REV_NEED,run2=c.res.some((x,i)=>x&&c.res[i+1]),strength=!pass?0:w===0?1:w===1?.75:run2?.55:.4;
-    const t=TOP[c.id],s=st(c.id);rep(c.id,pass?strength:(n===0?-1:-.5),w===0?1:.5);
+    const N=c.need||REV_NEED,W=c.wl||REV_NEED;if(n<N&&w<W){if(!c.qs[c.i])c.qs.push(freshQ(TOP[c.id].kp[c.kps[c.i%c.kps.length]].g,c));render();return}
+    const pass=n>=N,run2=c.res.some((x,i)=>x&&c.res[i+1]),strength=!pass?0:w===0?1:w===1?.75:run2?.55:.4;
+    const t=TOP[c.id],s=st(c.id);rep(c.id,pass?strength:(n===0?-1:-.5),w===0?1:.5);if(pass)for(const x of c.covers||[])if(learned(x)){rep(x,strength,w===0?1:.5);st(x).rfail=0}
     let demoted=false;if(pass)s.rfail=0;else{s.rfail=(s.rfail||0)+1;if(s.rfail>=2){s.st='new';s.rep=0;s.mem=0;s.ev=0;s.last=s.demoted=Date.now();s.rfail=0;demoted=true}}
     S.remed=S.remed.filter(x=>x!==c.id);S.recent.push(t.s);S.recent=S.recent.slice(-4);addLog('review',c.id,pass?1:0,pass?XP.reviewPass:0);pastSave(c,'review');save();
     const lab=w===0?'Strong pass':w===1?'Pass':run2?'Weak pass':'Weakest pass';
-    cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right. The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${Object.keys(FLOW[c.id]).filter(learned).length?' Simpler skills it contains got partial credit too.':''}`:demoted?`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`:`${n} of ${c.res.length} right. It'll come back in a few hours. Miss the next review too and it goes back to being a lesson.`};render();return}
+    cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right. The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${(c.covers||[]).length?` It also counted as the review for ${c.covers.map(x=>TOP[x].n).join(' and ')}.`:''}${Object.keys(FLOW[c.id]).filter(x=>learned(x)&&!(c.covers||[]).includes(x)).length?' Simpler skills it contains got partial credit too.':''}`:demoted?`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`:`${n} of ${c.res.length} right. It'll come back in a few hours. Miss the next review too and it goes back to being a lesson.`};render();return}
   if(a==='qnext'||a==='qskip'){const it=c.items[c.i];const v=a==='qskip'?'':readAns(it.q);if(a==='qnext'&&!(Array.isArray(v)?v.some(x=>x.trim()):String(v).trim())){const n=$('#qwarn');if(n)n.textContent='Type an answer first, or press Skip.';return}c.raw=c.raw||[];c.raw[c.i]=v;c.res[c.i]=a==='qskip'?false:grade(it.q,v).ok;c.i++;if(c.i>=c.items.length)finishQuiz();else render();return}
   if(a==='dcheck'||a==='dknow'){const q=c.q,v=a==='dknow'?null:readAns(q);if(a==='dcheck'&&q.kind!=='multi'&&v==='')return;const ok=a==='dcheck'&&grade(q,v).ok;const id=c.order[c.i];lastRaw=v;
     let also=[];if(ok){also=evidence(id,q.kind==='mcq'?.5:1).filter(e=>e!==id)}
