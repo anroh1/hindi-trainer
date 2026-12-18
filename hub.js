@@ -20,9 +20,14 @@ function card(c,next){const d=new Date(c.exam)-Date.now(),past=d<=0;
   if(c.planned)return `<button class="cc" disabled>${head}<span class="ft"><span>Not built yet: ask Claude Code to build its trainer</span></span></button>`;
   const s=summary(c,stateOf(c)),pct=c.total?Math.round(s.n/c.total*100):0;
   return `<button class="cc${c===next?' next':''}" data-c="${c.id}">${c===next?'<span class="tag">Next exam</span>':''}${head}<div class="ubar" aria-hidden="true"><i style="width:${pct}%"></i></div><span class="ft"><span>${s.n} of ${c.total} topics mastered</span><span>${s.due?s.due+' review'+(s.due>1?'s':'')+' due':loaded===c.id?'Open now':''}</span></span></button>`}
-function render(){const now=Date.now(),t=c=>c.exam?new Date(c.exam).getTime():9e15;
-  const list=[...COURSES].sort((a,b)=>(t(a)<=now)-(t(b)<=now)||t(a)-t(b)),next=list.find(c=>!c.planned&&c.exam&&t(c)>now);
-  $h('#hub').innerHTML=`<h2>Your courses</h2><p class="note">Pick a course to revise. Each keeps its own progress, synced to your account, and all of them share one engine.</p><div class="cgrid">${list.map(c=>card(c,next)).join('')}</div>`}
+function render(){const now=Date.now(),t=c=>c.exam?new Date(c.exam).getTime():9e15,past=c=>t(c)<=now;
+  const up=COURSES.filter(c=>!past(c)).sort((a,b)=>t(a)-t(b)),old=COURSES.filter(past).sort((a,b)=>t(b)-t(a)),next=up.find(c=>!c.planned&&c.exam);
+  const open=$h('#hub details.arch')?$h('#hub details.arch').open:false;
+  $h('#hub').innerHTML=`<h2>Your courses</h2><p class="note">Pick a course to revise. Each keeps its own progress, synced to your account, and all of them share one engine.</p>`+
+   (up.length?`<div class="cgrid">${up.map(c=>card(c,next)).join('')}</div>`:'<p class="note">No upcoming exams.</p>')+
+   (old.length?`<details class="arch"${open?' open':''} style="margin-top:28px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><h3 class="sec" style="margin:0"><span class="chev" aria-hidden="true">${open?'▾':'▸'}</span> Archived · ${old.length} past ${old.length>1?'exams':'exam'}</h3></summary><p class="note">Exams that have already happened move here automatically. Their progress is kept and they still open.</p><div class="cgrid">${old.map(c=>card(c,null)).join('')}</div></details>`:'')}
+// move a course to Archived as soon as its exam time passes, without a reload
+setInterval(()=>{if(!$h('#v-courses').hidden)render()},60000);
 function load(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(src);document.body.appendChild(s)})}
 async function start(id){loaded=id;ls.set(PICK,id);document.body.classList.remove('hubonly');
   try{await load('lib.js');await load(byId[id].file);await load('engine.js')}
@@ -32,6 +37,7 @@ function open(id){if(loaded===id){location.hash='learn';return}
   location.hash='learn';location.reload();
   setTimeout(()=>{const n=$h('#hub .note');if(n)n.innerHTML='<b>Reload the page to open the course you picked.</b>'},1500)}
 function showHub(){for(const m of document.querySelectorAll('body>main,#v-map'))m.hidden=m.id!=='v-courses';render()}
+$h('#hub').addEventListener('toggle',e=>{const c=e.target.querySelector&&e.target.querySelector('.chev');if(c)c.textContent=e.target.open?'▾':'▸'},true);
 $h('#hub').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)open(b.dataset.c)});
 $h('#theme').addEventListener('click',()=>{if(loaded)return;const d=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=d?'light':'dark';ls.set('trainer-hub-theme',d?'light':'dark');$h('#theme').textContent=d?'☾':'☀︎'});
 {const th=ls.get('trainer-hub-theme');if(th){document.documentElement.dataset.theme=th;$h('#theme').textContent=th==='light'?'☾':'☀︎'}}
