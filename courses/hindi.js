@@ -111,7 +111,7 @@ const rm=s=>`<i class="rom">${s}</i>`;
 const hnCap=s=>s[0].toUpperCase()+s.slice(1);
 const hnQ=lgQ;
 // the shared language layer (engine/lang.js) reads this; getters so the word lists can be defined further down
-const LG={get all(){return hnAllAudio},get gender(){return hnGender},name:'Hindi',re:/[\u0900-\u097F]/,get file(){return hnFile},get audio(){return HN_AUDIO},sc:s=>hd(s),get rom1(){return hnRom1},get rom(){return hnRom},get mut(){return hnMut},digit0:0x966,digitName:'Devanagari digits',
+const LG={bcp:'hi-IN',speak:{s2:0,s3:3000,s4:0,s5:0},talkAfter:'s3',get all(){return hnAllAudio},get gender(){return hnGender},name:'Hindi',re:/[\u0900-\u097F]/,get file(){return hnFile},get audio(){return HN_AUDIO},sc:s=>hd(s),get rom1(){return hnRom1},get rom(){return hnRom},get mut(){return hnMut},digit0:0x966,digitName:'Devanagari digits',
   get typeLetters(){return [...L_C1,...L_C2.slice(0,13),...L_VOW]},get typeWords(){return HN_TYPE},get meanWords(){return HV},get hearWords(){return HV},get dictWords(){return HN_DICT_W}};
 // a bank of [question, correct, [wrong…], explanation]
 const hnBank=(items,pre='')=>{const gi=it=>mcq(pre+it[0],it[1],[...new Set(it[2])].filter(x=>x!==it[1]),[it[3]]),g=()=>gi(pick(items));g.items=items;g.gi=gi;g.cover=1;return g};
@@ -836,6 +836,295 @@ function lgAuto(){if(typeof cur==='undefined'||!cur||cur.ph==='teach')return;con
 (()=>{const r=document.getElementById('run');if(!r)return;let t=0;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(lgAuto,60)}).observe(r,{childList:true,subtree:true})})();
 // P plays the current question's clip (when you're not typing)
 document.addEventListener('keydown',e=>{if(e.key!=='p'&&e.key!=='P')return;if(e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t.tagName==='INPUT'||t.tagName==='TEXTAREA')return;const b=document.querySelector('#run .stp.now .q .gsay [data-sp="1"], #run .stp.now .gsay [data-sp="1"], #run .card .gsay [data-sp="1"]');if(b){e.preventDefault();b.click()}});
+
+// voice.js: speaking practice for language courses (meta "lang": true). build.py appends it after lang-app.js.
+// Part A, the voice check: on speaking questions (LG.speak: topic id → time limit in ms, 0 = none) a 🎤 Speak button
+//   listens with the browser's own speech recogniser (Web Speech API, LG.bcp e.g. 'gu-IN') and marks what you said.
+// Part B, Talk mode: a live spoken conversation with Gemini (Live API over WebSocket, straight from the browser, with the
+//   user's own free AI Studio key kept in localStorage). After each of your turns a text model marks that line, and
+//   at the end a summary is saved in S.talk, which syncs.
+// Both stay hidden when the page runs inside a frame (the claude.ai artifact), when the browser lacks the API, or (Talk)
+// until LG.talkAfter (default s3) is mastered. Nothing here changes how a question is marked unless the user speaks.
+(()=>{
+const VX_ON=window.top===window&&/^https?:$/.test(location.protocol)&&typeof LG!=='undefined';
+if(!VX_ON)return;
+// ---- settings (edit here when Google renames models: check https://ai.google.dev/gemini-api/docs/models) ----
+const LIVE_MODEL='gemini-4-live';        // native-audio Live model (free tier on 20 Dec 2026)
+const TEXT_MODEL='gemini-3.8-flash';     // text model that marks each spoken line (free tier on 20 Dec 2026)
+const API='https://generativelanguage.googleapis.com';
+const LIVE_URL='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+const GOAL_S=15*60;
+const KEYK='vx-gemini',BADK='vx-sr-bad';
+const dev=k=>{try{return localStorage.getItem('vx-dev-'+k)}catch(e){return null}};  // test hooks: vx-dev-live, vx-dev-api, vx-dev-mic
+const SPEAK=LG.speak||{s2:0,s3:3000,s4:0,s5:0},AFTER=LG.talkAfter||'s3',LOCALE=LG.bcp||'gu-IN',LNAME=LG.name;
+const vesc=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const vplain=h=>{const d=document.createElement('div');d.innerHTML=String(h??'');return d.textContent.replace(/\s+/g,' ').trim()};
+document.head.insertAdjacentHTML('beforeend',`<style>
+.vxa{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 2px}.vxa .btn{min-height:44px}.vxa .btn.on{outline:2px solid var(--hi);animation:vxp 1s infinite}
+@keyframes vxp{50%{opacity:.6}}.vxsaid{margin:6px 0}.vxsaid .m{font-size:1.1em}
+#vxdlg{width:min(980px,96vw);max-height:94vh;border:1px solid var(--line);border-radius:12px;background:var(--bg,#15171c);color:inherit;padding:16px}
+#vxdlg::backdrop{background:#000a}#vxdlg h3{margin:.2em 0 .5em}.vxtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.vxtopics{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.vxtopics .btn.on,#vxdlg [data-vg].on{outline:2px solid var(--hi)}
+.vxgrid{display:grid;grid-template-columns:1.2fr 1fr;gap:12px;margin-top:10px}@media(max-width:720px){.vxgrid{grid-template-columns:1fr}}
+.vxpane{border:1px solid var(--line);border-radius:10px;padding:10px;height:44vh;overflow:auto}@media(max-width:720px){.vxpane{height:26vh}}
+.vxl{margin:6px 0;line-height:1.5}.vxl.me{text-align:right}.vxl .who{font-size:.75em;opacity:.65;display:block}
+.vxc{border-bottom:1px solid var(--line);padding:6px 0}.vxc .ok{color:var(--ok,#4caf50)}.vxc ins{background:#f5b40033;text-decoration:none;border-radius:3px}
+.vxbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.vxptt{min-height:64px;min-width:180px;font-size:1.1em;touch-action:none;user-select:none;-webkit-user-select:none}
+.vxptt.on{outline:3px solid var(--hi)}.vxclock{font:600 1.4em/1 ui-monospace,monospace}.vxclock.goal{color:var(--ok,#4caf50)}.vxmsg{margin:8px 0}
+.vxsum td{padding:3px 10px 3px 0;vertical-align:top}</style>`);
+
+// =====================================================================================================
+// Part A: voice check
+// =====================================================================================================
+const getSR=()=>window.SpeechRecognition||window.webkitSpeechRecognition;  // looked up when used, so a test can swap it
+const srBad=()=>{try{return localStorage.getItem(BADK)===LOCALE}catch(e){return false}};
+const norm=s=>String(s??'').normalize('NFC').replace(/<[^>]*>/g,'').replace(/[\s?!.,।॥;:'"“”‘’()\-–—…​-‍]/g,'');
+function edit(a,b){a=[...a];b=[...b];let p=Array.from({length:b.length+1},(_,j)=>j);for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[b.length]}
+// Marking, in the recogniser's rank order: the first alternative that is decisive wins. Decisive = equal (after normalising)
+// to an option, or within 15% of an option's length and strictly nearer to it than to every other option. So a recogniser slip
+// elsewhere in the sentence is forgiven, but saying a wrong option (they differ by one word: ભણે for ભણું) is not.
+const nasal=/[\u0A81\u0A82\u0901\u0902]/g;  // recognisers often drop the nasal dot (ં ઁ ं ँ): ignore it, unless it is all that separates two options
+function vxMatch(alts,target,others=[]){const loose=!others.some(o=>norm(o).replace(nasal,'')===norm(target).replace(nasal,'')&&norm(o)!==norm(target)),N=x=>loose?norm(x).replace(nasal,''):norm(x);
+  const t=N(target),O=[...new Set(others.map(N))].filter(x=>x&&x!==t),first=alts.find(a=>N(a))||'';
+  for(const a of alts){const n=N(a);if(!n)continue;if(n===t)return {ok:true,d:0,s:a};if(O.includes(n))return {ok:false,d:edit(n,t),s:a,wrong:true};
+    const dt=edit(n,t),dw=O.length?Math.min(...O.map(o=>edit(n,o))):1e9;
+    if(dt<dw&&dt<=Math.max(1,Math.floor(t.length*VX_TOL)))return {ok:true,d:dt,s:a};
+    const near=O.find(o=>edit(n,o)===dw);if(near&&dw<dt&&dw<=Math.max(1,Math.floor(near.length*VX_TOL)))return {ok:false,d:dt,s:a,wrong:true}}
+  return {ok:false,d:first?edit(N(first),t):0,s:first}}
+const VX_TOL=.15;
+globalThis.VX={match:vxMatch,norm,edit};
+function curQ(){if(typeof cur==='undefined'||!cur||cur.ph==='teach'||cur.fb)return null;const it=cur.items&&cur.items[cur.i];
+  const q=cur.q||(cur.qs&&cur.qs[cur.i])||(it&&it.q);const id=(it&&it.id)||(cur.kps&&cur.kps[cur.i%cur.kps.length]&&cur.kps[cur.i%cur.kps.length].id)||cur.id;return q&&typeof q==='object'?{q,id}:null}
+function speakTarget(q){if(q.kind!=='mcq')return null;const t=vplain(q.ch[q.ans]);return LG.re.test(t)?t:null}
+function vxInject(){if(!getSR()||srBad())return;const c=curQ();if(!c)return;const {q,id}=c,top=String(id||'').split('_')[0];if(!(top in SPEAK))return;const tg=speakTarget(q);if(!tg)return;
+  const now=document.querySelector('#run .stp.now')||document.querySelector('#run');const qel=now&&[...now.querySelectorAll('.q')].find(e=>!e.closest('.ex,.stp.past'));if(!qel)return;
+  const opts=qel.parentElement.querySelector('.opts');if(!opts||opts.parentElement.querySelector('.vxa'))return;
+  const lim=SPEAK[top]||0;q._vx={tg,lim,others:q.ch.filter((_,j)=>j!==q.ans).map(vplain)};
+  opts.insertAdjacentHTML('beforebegin',`<div class="vxa"><button class="btn go" type="button" data-vx="1">🎤 Speak</button><span class="note" data-vxn>${lim?`Press, then say it in ${LNAME}. Start within ${lim/1000} seconds.`:`Press and say it in ${LNAME}, or pick below.`}</span></div>`)}
+let VXR=null;
+function vxListen(btn){const c=curQ();if(!c||!c.q._vx)return;const {q}=c,{tg,lim,others}=q._vx,note=btn.parentElement.querySelector('[data-vxn]');
+  if(VXR){try{VXR.abort()}catch(e){}VXR=null}
+  const SR=getSR();const r=new SR();VXR=r;r.lang=LOCALE;r.maxAlternatives=5;r.interimResults=true;r.continuous=false;
+  const t0=performance.now();let heardAt=0,done=false,timer=0,hard=0;btn.classList.add('on');btn.textContent='🎤 Listening…';
+  const stop=()=>{clearTimeout(timer);clearTimeout(hard);btn.classList.remove('on');btn.textContent='🎤 Speak again';VXR=null};
+  const finish=(alts,late)=>{if(done)return;done=true;stop();try{r.abort()}catch(e){}
+    const m=alts.length?vxMatch(alts,tg,others):{ok:false,d:0,s:''},ms=Math.round((heardAt||performance.now())-t0);
+    q.vo={ok:m.ok&&!late,said:m.s,late,ms,match:m.ok};
+    const now=btn.closest('.stp.now')||document.querySelector('#run');
+    const b=now&&now.querySelector('[data-a=check],[data-a=rcheck],[data-a=xcheck],[data-a=dcheck],[data-a=qnext]');if(b)b.click()};
+  r.onspeechstart=()=>{if(!heardAt)heardAt=performance.now()};
+  r.onresult=e=>{if(!heardAt)heardAt=performance.now();const res=e.results[e.results.length-1];note.textContent='Heard: '+res[0].transcript;
+    if(res.isFinal)finish([...res].map(a=>a.transcript),!!(lim&&heardAt-t0>lim))};
+  r.onerror=e=>{if(done)return;const er=e.error;
+    if(er==='no-speech'||er==='aborted'){if(lim&&!heardAt){finish([],true);return}stop();note.textContent="I didn't hear anything. Press and try again, or pick an answer.";return}
+    stop();if(er==='not-allowed'){note.textContent='The microphone is blocked. Allow it for this site in your browser settings, or pick an answer.';return}
+    if(er==='language-not-supported'||er==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}btn.parentElement.remove();return}
+    note.textContent=`The speech recogniser stopped (${er}). Press to try again, or pick an answer.`};
+  r.onend=()=>{if(!done&&!heardAt&&lim){finish([],true)}else if(!done)stop()};
+  if(lim)timer=setTimeout(()=>{if(!heardAt)finish([],true)},lim);
+  hard=setTimeout(()=>{try{r.stop()}catch(e){}},(lim||4000)+9000);
+  try{r.start()}catch(e){stop();note.textContent='Could not start the microphone.'}}
+globalThis.EXT=globalThis.EXT||{};
+{const prev=EXT.fb;EXT.fb=(q,...a)=>{const p=prev?prev(q,...a)||'':'';if(!q||!q.vo)return p;const v=q.vo;
+  return p+`<div class="vxsaid">🎤 You said: <span class="m" lang="${LOCALE}">${v.said?vesc(v.said):'(nothing heard)'}</span>${v.late?` <b>· too slow</b> (over ${(q._vx&&q._vx.lim||3000)/1000} s, so it counts as a miss${v.match?' even though the words were right':''})`:v.ms?` · started after ${(v.ms/1000).toFixed(1)} s`:''}</div>`}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vx]');if(!b)return;e.preventDefault();e.stopPropagation();vxListen(b)},true);
+(()=>{const r=document.getElementById('run');if(!r)return;let t=0;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(vxInject,70)}).observe(r,{childList:true,subtree:true})})();
+
+// =====================================================================================================
+// Part B: Talk mode
+// =====================================================================================================
+const kcfg=()=>{try{return JSON.parse(localStorage.getItem(KEYK))||{}}catch(e){return {}}};
+const setK=c=>localStorage.setItem(KEYK,JSON.stringify(c));
+const unlocked=()=>typeof learned==='function'&&TOP[AFTER]&&T.filter(t=>t.id===AFTER||t.id.startsWith(AFTER+'_')).every(t=>learned(t.id));  // every piece, if the lesson was split
+const canTalk=()=>!!(window.WebSocket&&window.AudioContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.AudioWorkletNode);
+EXT.optional=(prev=>(...a)=>{const p=prev?prev(...a)||'':'';if(!canTalk()||!TOP[AFTER])return p;const ok=unlocked(),n=(S.talk||[]).length;
+  return p+`<button class="task" data-vxt="1" ${ok?'':'disabled'}><span class="th"><span class="tt"><span class="ic" aria-hidden="true">🗣</span>Talk</span><span class="tx">${ok?(n?n+' session'+(n>1?'s':''):'new'):'locked'}</span></span><span class="tname">${ok?`A spoken conversation in ${LNAME}, pitched at what you've mastered. Aim for 15 minutes without English.`:`Unlocks when you master ${TOP[AFTER].n}.`}</span></button>`})(EXT.optional);
+EXT.node=(prev=>(id,...a)=>{const p=prev?prev(id,...a)||'':'';if(!canTalk()||!TOP[id]||TOP[id].s!=='S'||!unlocked())return p;return p+`<div class="row" style="margin-top:6px"><button class="btn" data-vxt="1">🗣 Talk practice</button></div>`})(EXT.node);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vxt]');if(!b)return;e.preventDefault();e.stopPropagation();talkOpen()},true);
+
+const TOPICS=[['free','Free chat','anything you like'],['day','My day','what you did today and what you will do'],['uni','University','studies, lectures, exams, friends at university'],['family','Family','family members, what they do, visits'],['food','Food','favourite food, cooking, meals at home'],['plans','Plans','weekend, holidays and future plans'],
+  ['elder','Role-play: greeting an elder','You are an elderly relative (a grandparent or aunt) the learner visits at home. Greet them warmly and ask the usual questions an elder asks.'],
+  ['intro','Role-play: introducing myself','You are meeting the learner for the first time at a family function. Ask who they are, where they are from, what they study.'],
+  ['phone','Role-play: a phone call','You are a relative phoning the learner. Start the way people answer the phone in this language, chat, then arrange when to meet.']];
+let TK={topic:'free'};
+const gtxt=()=>{const g=kcfg().g;return g?` The learner is ${g==='m'?'a man: use masculine forms for him, and he should use masculine forms about himself':'a woman: use feminine forms for her, and she should use feminine forms about herself'}.`:''};
+function dlg(){let d=document.getElementById('vxdlg');if(!d){document.body.insertAdjacentHTML('beforeend','<dialog id="vxdlg" aria-label="Talk"></dialog>');d=document.getElementById('vxdlg');
+  d.addEventListener('cancel',e=>{if(SES&&SES.live){e.preventDefault();talkEnd('ended')}});d.addEventListener('click',talkClick)}return d}
+function talkOpen(){const d=dlg();if(!kcfg().key)return keyPanel();if(!d.open)d.showModal();homePanel()}
+function homePanel(msg=''){const d=dlg(),past=(S.talk||[]).slice(-5).reverse();
+  d.innerHTML=`<div class="vxtop"><h3>🗣 Talk in ${LNAME}</h3><div class="row"><button class="btn ghost" data-vk="key">API key</button><button class="btn ghost" data-vk="close">Close</button></div></div>${msg?`<div class="fb no vxmsg">${msg}</div>`:''}
+  <p class="note">A spoken conversation, pitched at the skills you've mastered. Speak only ${LNAME}; if you slip into English it will bring you back. Your mistakes are marked on the right after each turn, not said aloud.</p>
+  <div class="vxtopics">${TOPICS.map(t=>`<button class="btn ${TK.topic===t[0]?'on':''}" data-vtopic="${t[0]}">${t[1]}</button>`).join('')}</div>
+  <div class="row" style="align-items:center"><span class="note">I'm</span>${[['m','a man'],['f','a woman']].map(([v,l])=>`<button class="btn ${kcfg().g===v?'on':''}" data-vg="${v}">${l}</button>`).join('')}<span class="note">(${LNAME} verbs agree with the speaker)</span></div><div class="row" style="margin-top:10px"><button class="btn go" data-vk="start">Start talking</button></div>
+  ${past.length?`<h4 style="margin-top:16px">Recent sessions</h4><table class="vxsum note">${past.map(s=>`<tr><td>${new Date(s.t).toLocaleDateString()}</td><td>${vesc(s.topic)}</td><td>${s.min} min (you spoke ${s.spoke} min)</td><td>${s.guPct}% in ${LNAME}</td></tr>`).join('')}</table>`:''}`}
+function keyPanel(msg=''){const d=dlg();if(!d.open)d.showModal();const c=kcfg();
+  d.innerHTML=`<div class="vxtop"><h3>Talk mode: Gemini API key</h3><button class="btn ghost" data-vk="close">Close</button></div>
+  <p>Talk mode uses Google's Gemini Live API with your own free key. It is stored on this device only and sent only to Google.</p>
+  <ol><li>Go to <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and create a key (a new project just for this app is best).</li>
+  <li>Paste it below and press <b>Save and test</b>.</li></ol>
+  <p class="note"><b>Free tier: Google may use what you send to improve its products.</b> Don't say anything private.</p>
+  <p class="note">Restricting the key to a website (anroh1.github.io) is not documented for the Live API, and browsers send no Referer header when they open its WebSocket, so a website-restricted key will most likely be refused. Instead keep this key in its own project, and in Google Cloud Console set that project's Gemini API quota low. <b>Save and test</b> tells you whether your key works here, so you can try a restriction and see.</p>
+  <label>API key <input type="password" id="vxkey" autocomplete="off" spellcheck="false" style="width:100%" placeholder="${c.key?'saved (paste a new one to replace it)':'paste your key'}"></label>
+  <div class="row" style="margin-top:10px"><button class="btn go" data-vk="savekey">Save and test</button>${c.key?'<button class="btn" data-vk="testkey">Test saved key</button><button class="btn ghost" data-vk="delkey">Remove key from this device</button>':''}${c.key?'<button class="btn ghost" data-vk="home">Back</button>':''}</div>
+  <div class="vxmsg note" id="vxkmsg">${msg}</div>`}
+async function testKey(key){const m=document.getElementById('vxkmsg');const say=t=>{if(m)m.innerHTML=t};say('Testing…');
+  try{const r=await fetch(`${dev('api')||API}/v1beta/models?pageSize=1000`,{headers:{'x-goog-api-key':key}});
+    if(!r.ok){const j=await r.json().catch(()=>({}));say(`❌ Google refused the key (${r.status}): ${vesc(j.error&&j.error.message||r.statusText)}`);return false}
+    const j=await r.json(),ms=(j.models||[]);const live=ms.find(x=>x.name==='models/'+LIVE_MODEL)||ms.find(x=>(x.supportedGenerationMethods||[]).includes('bidiGenerateContent')&&/live/.test(x.name));
+    const txt=ms.find(x=>x.name==='models/'+TEXT_MODEL)||ms.find(x=>/flash/.test(x.name)&&(x.supportedGenerationMethods||[]).includes('generateContent'));
+    const c=kcfg();c.live=live?live.name.replace('models/',''):LIVE_MODEL;c.text=txt?txt.name.replace('models/',''):TEXT_MODEL;setK(c);
+    say('Key works for ordinary requests. Checking the live connection…');const ok=await liveProbe(key,c.live);
+    say(ok===true?`✅ All set (voice model ${vesc(c.live)}, marking with ${vesc(c.text)}).`:`❌ The key works, but the live connection was refused: ${vesc(ok)}. If you restricted the key to a website, remove that restriction (see above).`);return ok===true}
+  catch(e){say('❌ Could not reach Google: '+vesc(e.message));return false}}
+function liveProbe(key,model){return new Promise(res=>{let w;try{w=new WebSocket(`${dev('live')||LIVE_URL}?key=${encodeURIComponent(key)}`)}catch(e){return res(e.message)}
+  const to=setTimeout(()=>{try{w.close()}catch(e){}res('no answer in 10 s')},10000);
+  w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+model,generationConfig:{responseModalities:['AUDIO']}}}));
+  w.onmessage=async ev=>{const j=await wsJSON(ev.data);if(j&&j.setupComplete){clearTimeout(to);w.close();res(true)}};
+  w.onclose=ev=>{clearTimeout(to);res(ev.reason||('closed, code '+ev.code))}})}
+async function wsJSON(d){try{if(typeof d==='string')return JSON.parse(d);if(d instanceof Blob)return JSON.parse(await d.text());return JSON.parse(new TextDecoder().decode(d))}catch(e){return null}}
+
+// ---- what the learner knows → the system instruction ----
+function known(){const core=[],words=new Map;
+  for(const t of T){if(!learned(t.id))continue;if(t.s==='C'){const nm=t.n.replace(/^C\d+\w?\s*/,''),ps=t.kp.map(k=>k.n).filter(k=>!nm.includes(k));core.push(ps.length?`${nm} (${ps.join('; ')})`:nm)}
+    for(const k of t.kp){if(typeof k.g!=='function')continue;const its=k.items||k.g.items;if(its)for(const it of its)for(const w of lgRuns(JSON.stringify(it)))for(const x of w.split(/\s+/))if(LG.re.test(x))words.set(x,(words.get(x)||0)+1);for(let i=0;i<25;i++){try{const q=k.g();for(const w of lgRuns([q.q,q.show,...(q.ch||[])].join(' ')))for(const x of w.split(/\s+/))if(LG.re.test(x))words.set(x,(words.get(x)||0)+1)}catch(e){}}}}
+  return {core,words}}
+function sysPrompt(topic){const {core,words}=known(),tp=TOPICS.find(t=>t[0]===topic)||TOPICS[0],role=['elder','intro','phone'].includes(topic);
+  const sample=[...words.keys()].sort(()=>Math.random()-.5).slice(0,160);
+  return `You are a warm, patient ${LNAME} conversation partner for an adult learner whose first language is English. The whole conversation is spoken.${gtxt()}
+${role?`Role-play: ${tp[2]}`:`Topic: ${tp[1]} (${tp[2]}).`} You start: open with one short greeting and one easy question.
+LANGUAGE RULES
+- Speak only standard modern ${LNAME}, the everyday kind families use. Never speak English, even if the learner does.
+- If the learner switches to English, reply in ${LNAME}: give the ${LNAME} for what they meant in a few words, then gently invite them to say it in ${LNAME}.
+- Short sentences: about 4 to 9 words. One question at a time. Speak a little slower than normal.
+- Use mostly the grammar and words listed below. Bring in at most one new word every few turns, and make its meaning clear from context or a quick ${LNAME} paraphrase.
+- Never lecture, never explain grammar and never correct mistakes out loud; just keep the conversation going naturally (you may model the right form in your reply).
+- Keep your turns short so the learner talks more than you do.
+CONVENTIONS THIS COURSE TEACHES (follow them)
+${vplain(MOD.planBottom||'').slice(0,1600)}
+GRAMMAR THE LEARNER HAS MASTERED
+${core.length?core.map(x=>'- '+x).join('\n'):'- Only the basics: greetings, "to be", simple present.'}
+WORDS THE LEARNER KNOWS (sample)
+${sample.join(', ')||'(few so far: keep to very common words)'}`}
+
+// ---- audio: mic → 16 kHz PCM16 chunks (AudioWorklet), and 24 kHz playback ----
+const WORKLET=`class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.acc=0;this.sum=0;this.n=0;this.buf=new Int16Array(640);this.i=0;this.e=0}
+process(inp){const ch=inp[0]&&inp[0][0];if(!ch)return true;for(let k=0;k<ch.length;k++){this.sum+=ch[k];this.n++;this.acc+=1;if(this.acc>=this.r){this.acc-=this.r;const v=Math.max(-1,Math.min(1,this.sum/this.n));this.sum=0;this.n=0;this.e+=v*v;
+this.buf[this.i++]=v<0?v*32768:v*32767;if(this.i===640){this.port.postMessage({pcm:this.buf.buffer,rms:Math.sqrt(this.e/640)},[this.buf.buffer]);this.buf=new Int16Array(640);this.i=0;this.e=0}}}return true}}registerProcessor('vx-pcm',P)`;
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const unb64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+let SES=null;
+async function audioUp(s){const ac=new AudioContext();s.ac=ac;await ac.resume();
+  s.out=new AudioContext({sampleRate:24000});await s.out.resume();s.nextT=0;s.srcs=[];
+  await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'})));
+  const node=new AudioWorkletNode(ac,'vx-pcm');s.node=node;let src;
+  const fake=dev('mic');
+  if(fake){const buf=await ac.decodeAudioData(await (await fetch(fake)).arrayBuffer());s.fakeBuf=buf;src=ac.createGain();s.fakeGain=src;}   // test hook: VXT.say() plays the clip into the mic path
+  else{s.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});src=ac.createMediaStreamSource(s.stream)}
+  src.connect(node);const sink=ac.createGain();sink.gain.value=0;node.connect(sink).connect(ac.destination);
+  node.port.onmessage=e=>{const {pcm,rms}=e.data;if(!s.live)return;const open=s.free||s.ptt;
+    if(open&&rms>0.02){s.spokeMs+=40;s.lastVoice=performance.now()}
+    if(s.ws&&s.ws.readyState===1&&s.ready)s.ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(open?pcm:new ArrayBuffer(1280)),mimeType:'audio/pcm;rate=16000'}}}))}}
+function play(s,buf){const i16=new Int16Array(buf),f=new Float32Array(i16.length);for(let i=0;i<i16.length;i++)f[i]=i16[i]/32768;
+  const ab=s.out.createBuffer(1,f.length,24000);ab.copyToChannel(f,0);const n=s.out.createBufferSource();n.buffer=ab;n.playbackRate.value=1;n.connect(s.out.destination);
+  const t=Math.max(s.out.currentTime+.03,s.nextT);n.start(t);s.nextT=t+ab.duration;s.srcs.push(n);n.onended=()=>{s.srcs=s.srcs.filter(x=>x!==n)}}
+function hush(s){for(const n of s.srcs)try{n.stop()}catch(e){}s.srcs=[];s.nextT=0}
+
+// ---- session ----
+async function talkStart(){const c=kcfg();if(!c.key)return keyPanel();
+  const s={topic:TK.topic,t:Date.now(),live:true,free:true,ptt:false,spokeMs:0,lines:[],marks:[],handle:null,retried:false,ready:false,secs:0,me:null,ai:null,qq:Promise.resolve(),wordsMet:new Map};
+  SES=s;sessPanel();try{await audioUp(s)}catch(e){SES=null;return homePanel(`Couldn't start the microphone: ${vesc(e.message)}. Allow microphone access for this site and try again.`)}
+  s.sys=sysPrompt(s.topic);s.known=known().words;s.clock=setInterval(()=>{if(s.ready){s.secs++;clock()}},1000);connect(s)}
+function connect(s,withLang=true){const c=kcfg();s.ready=false;status('Connecting…');
+  const w=new WebSocket(`${dev('live')||LIVE_URL}?key=${encodeURIComponent(c.key)}`);s.ws=w;s.withLang=withLang;
+  const setup={model:'models/'+(c.live||LIVE_MODEL),generationConfig:{responseModalities:['AUDIO'],...(withLang?{speechConfig:{languageCode:LOCALE}}:{})},
+    systemInstruction:{parts:[{text:s.sys}]},inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}},sessionResumption:s.handle?{handle:s.handle}:{}};
+  w.onopen=()=>w.send(JSON.stringify({setup}));
+  w.onmessage=async ev=>{const j=await wsJSON(ev.data);if(!j||SES!==s)return;onMsg(s,j)};
+  w.onclose=ev=>{if(SES!==s||s.ws!==w)return;s.ready=false;if(!s.live)return;const why=(ev.reason||'')+' ';
+    if(!s.everReady&&withLang&&/language|speech_config|languageCode|invalid/i.test(why)){return connect(s,false)}   // the model may not take a language code: retry without
+    if(/quota|exhaust|rate|429|limit/i.test(why))return talkEnd('quota',why);
+    if(/API key|api_key|permission|denied|unauth|referer|referrer/i.test(why))return talkEnd('key',why);
+    if(s.goAway&&s.handle){s.goAway=false;return connect(s,s.withLang)}       // planned reconnect: resume where we were
+    if(!s.retrying&&(s.drops||0)<3){s.retrying=true;s.drops=(s.drops||0)+1;status('Connection dropped. Reconnecting…');return setTimeout(()=>connect(s,s.withLang),800)}
+    talkEnd('dropped',why.trim()||(ev.code!==1005?'code '+ev.code:''))}}
+function onMsg(s,j){
+  if(j.setupComplete){s.ready=true;s.retrying=false;const first=!s.everReady;s.everReady=true;status(s.ptt||!s.free?'Hold the button to speak.':'Listening: just talk.');
+    if(first)s.ws.send(JSON.stringify({realtimeInput:{text:`(Start now: greet me in ${LNAME} and ask your first question.)`}}));return}
+  if(j.sessionResumptionUpdate){if(j.sessionResumptionUpdate.resumable&&j.sessionResumptionUpdate.newHandle)s.handle=j.sessionResumptionUpdate.newHandle;return}
+  if(j.goAway){s.goAway=true;status('Refreshing the connection…');try{s.ws.close()}catch(e){};return}
+  const sc=j.serverContent;if(!sc)return;
+  if(sc.interrupted){hush(s);if(s.ai){s.ai.cut=true;s.ai=null}}
+  if(sc.inputTranscription&&sc.inputTranscription.text){if(!s.me){s.me={who:'me',text:'',t:Date.now()};s.lines.push(s.me)}s.me.text+=sc.inputTranscription.text;lines()}
+  const parts=sc.modelTurn&&sc.modelTurn.parts||[];
+  if(parts.length||(sc.outputTranscription&&sc.outputTranscription.text)){if(s.me){closeMe(s)}if(!s.ai){s.ai={who:'ai',text:''};s.lines.push(s.ai)}}
+  for(const p of parts)if(p.inlineData&&p.inlineData.data)play(s,unb64(p.inlineData.data));
+  if(sc.outputTranscription&&sc.outputTranscription.text){s.ai.text+=sc.outputTranscription.text;lines()}
+  if(sc.turnComplete){if(s.ai){for(const w of s.ai.text.split(/[\s,.?!।]+/))if(LG.re.test(w)&&!s.known.has(w))s.wordsMet.set(w,(s.wordsMet.get(w)||0)+1)}s.ai=null}}
+// a learner turn is over when the model starts answering: mark it (queued, one at a time, to stay inside free-tier rate limits)
+function closeMe(s){const me=s.me;s.me=null;me.text=me.text.trim();if(!me.text)return;const prev=[...s.lines].reverse().find(l=>l.who==='ai'&&l!==s.ai);
+  const L=me.text.replace(/\s/g,''),sc=[...L].filter(ch=>LG.re.test(ch)).length;me.gu=sc/Math.max(1,[...L].filter(ch=>/\p{L}/u.test(ch)).length)>=.6;
+  const m={line:me.text,gu:me.gu,state:'…'};s.marks.push(m);marks();s.qq=s.qq.then(()=>mark(s,m,prev&&prev.text)).catch(()=>{})}
+async function mark(s,m,ctx){const c=kcfg(),body={contents:[{role:'user',parts:[{text:
+`You check one spoken line from a learner of ${LNAME} (first language English). It is an automatic speech transcript, so ignore spelling, punctuation and transcription noise; only flag real grammar or word-choice errors. Do not rewrite style or make it sound fancier.
+${ctx?`The conversation partner had just said: "${ctx}"\n`:''}Learner's line: "${m.line}"${gtxt()}
+Course conventions: ${vplain(MOD.planBottom||'').slice(0,700)}
+Reply as JSON: ok (true if no real error), corrected (the line with only the errors fixed; same as the line if ok; if the line was in English, the natural ${LNAME} for it), note (one short English line naming the error, empty if ok), errs (short error-type tags such as "verb agreement", "gender", "postposition", "past-tense subject form", "word order", "vocabulary", "English used"), lang ("${LG.bcp?LG.bcp.slice(0,2):'gu'}", "en" or "mixed").`}]}],
+  generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{ok:{type:'BOOLEAN'},corrected:{type:'STRING'},note:{type:'STRING'},errs:{type:'ARRAY',items:{type:'STRING'}},lang:{type:'STRING'}},required:['ok','corrected','note']}}};
+  for(let k=0;k<2;k++){try{const r=await fetch(`${dev('api')||API}/v1beta/models/${c.text||TEXT_MODEL}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:JSON.stringify(body)});
+      if(r.status===429){m.state='waiting (rate limit)';marks();await new Promise(x=>setTimeout(x,12000));continue}
+      if(!r.ok){m.state='not marked ('+r.status+')';marks();return}
+      const j=await r.json(),t=j.candidates&&j.candidates[0]&&j.candidates[0].content.parts.map(p=>p.text||'').join('');const o=JSON.parse(t);
+      Object.assign(m,{ok:!!o.ok,corrected:o.corrected||'',note:o.note||'',errs:o.errs||[],state:'done'});if(o.lang)m.gu=m.gu&&o.lang!=='en';marks();return}
+    catch(e){m.state='not marked';marks();return}}
+  m.state='not marked (rate limit)';marks()}
+// show the corrected line with changed words highlighted
+function diffHTML(a,b){const A=a.split(/\s+/),B=b.split(/\s+/),n=A.length,m=B.length,L=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=norm(A[i])===norm(B[j])?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  let i=0,j=0,o=[];while(j<m){if(i<n&&norm(A[i])===norm(B[j])){o.push(vesc(B[j]));i++;j++}else if(i<n&&L[i+1][j]>=L[i][j+1])i++;else{o.push(`<ins>${vesc(B[j])}</ins>`);j++}}return o.join(' ')}
+async function talkEnd(why,detail=''){const s=SES;if(!s||!s.live)return;s.live=false;clearInterval(s.clock);if(s.me)closeMe(s);hush(s);
+  try{s.ws&&s.ws.close()}catch(e){}try{s.stream&&s.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{s.ac.close();s.out.close()}catch(e){}
+  status('Saving…');await Promise.race([s.qq,new Promise(r=>setTimeout(r,15000))]);
+  const turns=s.marks.length,gu=s.marks.filter(m=>m.gu).length,errs={};for(const m of s.marks)for(const e of (m.errs||[]))if(e&&!/^english/i.test(e))errs[e]=(errs[e]||0)+1;
+  const words=[...s.wordsMet.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(x=>x[0]);
+  const rec={t:s.t,topic:(TOPICS.find(t=>t[0]===s.topic)||[0,s.topic])[1],min:Math.round(s.secs/6)/10,spoke:Math.round(s.spokeMs/6000)/10,turns,guPct:turns?Math.round(100*gu/turns):0,
+    errs,words,fixes:s.marks.filter(m=>m.state==='done'&&!m.ok).slice(-12).map(m=>({said:m.line,fix:m.corrected,note:m.note}))};
+  if(s.secs>=20){S.talk=S.talk||[];S.talk.push(rec);if(S.talk.length>60)S.talk.splice(0,S.talk.length-60);save()}
+  SES=null;sumPanel(rec,why,detail,s.secs<20)}
+function sumPanel(r,why,detail,short){const d=dlg(),top=Object.entries(r.errs).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  detail=String(detail).trim().replace(/\.+$/,'');const msg={quota:`The free-tier limit was reached (${vesc(detail.trim())}). Try again later or tomorrow.`,key:`Google refused the key: ${vesc(detail.trim())}. Check it under <b>API key</b>.`,dropped:`The connection to Google dropped and didn't come back${detail.trim()?` (${vesc(detail.trim())})`:''}. What you said up to then is saved below.`}[why]||'';
+  d.innerHTML=`<div class="vxtop"><h3>Session summary</h3><button class="btn ghost" data-vk="close">Close</button></div>${msg?`<div class="fb no vxmsg">${msg}</div>`:''}
+  <table class="vxsum"><tr><td>Time</td><td><b>${r.min} min</b>${r.min*60>=GOAL_S?' 🎉 15-minute goal reached':` of the 15-minute goal`}</td></tr><tr><td>You spoke</td><td>${r.spoke} min</td></tr><tr><td>Your turns in ${LNAME}</td><td>${r.guPct}% of ${r.turns}</td></tr>
+  <tr><td>Most common slips</td><td>${top.length?top.map(([e,n])=>`${vesc(e)} (${n})`).join(', '):'none marked'}</td></tr><tr><td>New words you met</td><td lang="${LOCALE}">${r.words.length?r.words.map(vesc).join(', '):'none'}</td></tr></table>
+  ${r.fixes.length?`<h4>Lines to fix</h4>${r.fixes.map(f=>`<div class="vxc"><div class="note">${vesc(f.said)}</div><div lang="${LOCALE}">${diffHTML(f.said,f.fix)}</div><div class="note">${vesc(f.note)}</div></div>`).join('')}`:''}
+  <p class="note">${short?'Under 20 seconds, so this session was not saved.':'Saved to your progress (it syncs with your other devices).'}</p><div class="row"><button class="btn go" data-vk="home">Talk again</button></div>`}
+function sessPanel(){const d=dlg(),s=SES;
+  d.innerHTML=`<div class="vxtop"><h3>🗣 ${vesc((TOPICS.find(t=>t[0]===s.topic)||[])[1]||'Talk')}</h3><span class="vxclock" id="vxclk">0:00 / 15:00</span></div>
+  <div class="note vxmsg" id="vxst" role="status">Starting…</div>
+  <div class="vxgrid"><div class="vxpane" id="vxlines" aria-live="polite"></div><div class="vxpane" id="vxmarks"><p class="note">Corrections for each of your turns appear here.</p></div></div>
+  <div class="vxbar"><button class="btn go vxptt" id="vxptt" data-vk="ptt">Hold to talk</button><label class="row" style="gap:6px"><input type="checkbox" id="vxfree" checked> Hands-free</label>
+  <button class="btn" data-vk="slow">Slow down</button><button class="btn ghost" data-vk="end">End session</button></div>`;
+  const b=d.querySelector('#vxptt'),dn=e=>{e.preventDefault();if(!SES)return;SES.ptt=true;b.classList.add('on');hush(SES)},up=()=>{if(!SES)return;SES.ptt=false;b.classList.remove('on')};
+  b.addEventListener('pointerdown',dn);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',up);b.addEventListener('pointercancel',up);
+  d.querySelector('#vxfree').addEventListener('change',e=>{if(!SES)return;SES.free=e.target.checked;status(SES.free?'Listening: just talk.':'Hold the button to speak.')});b.disabled=true;b.title='Turn off hands-free to use this'}
+function status(t){const e=document.getElementById('vxst');if(e)e.textContent=t;const b=document.getElementById('vxptt');if(b&&SES)b.disabled=SES.free}
+function clock(){const e=document.getElementById('vxclk');if(!e||!SES)return;const s=SES.secs,f=x=>`${Math.floor(x/60)}:${String(x%60).padStart(2,'0')}`;e.textContent=`${f(s)} / 15:00`;e.classList.toggle('goal',s>=GOAL_S)}
+function lines(){const e=document.getElementById('vxlines');if(!e||!SES)return;const nearEnd=e.scrollHeight-e.scrollTop-e.clientHeight<60;
+  e.innerHTML=SES.lines.filter(l=>l.text.trim()).map(l=>`<div class="vxl ${l.who}"><span class="who">${l.who==='me'?'You':LNAME+' partner'}</span><span lang="${LOCALE}">${vesc(l.text)}</span>${l.cut?' <span class="note">(interrupted)</span>':''}</div>`).join('');if(nearEnd)e.scrollTop=e.scrollHeight}
+function marks(){const e=document.getElementById('vxmarks');if(!e||!SES)return;
+  e.innerHTML=SES.marks.slice().reverse().map(m=>`<div class="vxc"><div lang="${LOCALE}">${vesc(m.line)}${m.gu?'':' <span class="note">(not '+LNAME+')</span>'}</div>${m.state!=='done'?`<div class="note">${vesc(m.state)}</div>`:m.ok?'<div class="ok">✓ No mistakes</div>':`<div lang="${LOCALE}">→ ${diffHTML(m.line,m.corrected)}</div><div class="note">${vesc(m.note)}</div>`}</div>`).join('')}
+function talkClick(e){const t=e.target.closest('[data-vk],[data-vtopic],[data-vg]');if(!t)return;
+  if(t.dataset.vg){const c=kcfg();c.g=t.dataset.vg;setK(c);return homePanel()}
+  if(t.dataset.vtopic){TK.topic=t.dataset.vtopic;return homePanel()}
+  const k=t.dataset.vk;
+  if(k==='close'){if(SES&&SES.live)return talkEnd('ended');dlg().close();if(typeof renderNext==='function'&&!cur&&location.hash.replace('#','')==='learn')renderNext();return}
+  if(k==='key')return keyPanel();if(k==='home')return kcfg().key?homePanel():keyPanel();if(k==='start')return talkStart();if(k==='end')return talkEnd('ended');
+  if(k==='slow'&&SES&&SES.ws&&SES.ready){SES.ws.send(JSON.stringify({realtimeInput:{text:`(Please speak more slowly, with shorter and simpler ${LNAME} sentences, from now on.)`}}));status('Asked it to slow down.');return}
+  if(k==='savekey'){const v=document.getElementById('vxkey').value.trim();if(!v){document.getElementById('vxkmsg').textContent='Paste a key first.';return}document.getElementById('vxkey').value='';testKey(v).then(ok=>{if(ok){const c=kcfg();c.key=v;setK(c);setTimeout(()=>homePanel(),900)}});return}  // only a key that works is kept
+  if(k==='testkey'){testKey(kcfg().key);return}
+  if(k==='delkey'){localStorage.removeItem(KEYK);keyPanel('Removed from this device.');return}}
+// test hooks (used by the local mock server): VXT.say() plays the fake mic clip once
+globalThis.VXT={get s(){return SES},say(){const s=SES;if(!s||!s.fakeBuf)return false;const n=s.ac.createBufferSource();n.buffer=s.fakeBuf;n.connect(s.fakeGain);n.start();return true},sysPrompt,known};
+})();
 
 document.head.insertAdjacentHTML('beforeend',`<style>.hd{font-size:1.3em;line-height:1.6}.opt .hd,.opt{font-feature-settings:normal}.hrom{display:block;font-size:.72em;font-style:italic;opacity:.7;margin-top:2px}</style>`);
 // the options and answers are plain Hindi strings: give them the bigger script size too
