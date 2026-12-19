@@ -38,19 +38,44 @@ function grade(q,raw){if(q.kind==='multi'){const r=q.parts.map((p,i)=>ok1(p,(raw
 
 const VZ={};
 
-// Lesson size cap: split any topic whose best case (items × cover per coverage part, 2 per "two right in a row" part) is
-// over `cap` into the fewest lessons of ≤ cap, as evenly as possible, keeping parts in order. The first lesson keeps the
+// How many right answers a lesson part needs (its best case). A coverage part (items + gi): every item `cover` times.
+// Any other part: kp.need if set, else sized by how much the part can ask. Its generator is sampled 60 times with a fixed seed
+// (so every device and build agrees): D distinct questions → ceil(D/2.5) right answers, between 3 and 6; 20 or more distinct
+// questions (an open-ended generator) → 3. A 7-word vocabulary part gets 6 questions, not 2.
+const mb32=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296};
+const REQ_CACHE=new WeakMap;
+function kpReq(k,cover){const it=k.items||(k.g&&k.g.items);if(it)return it.length*(k.cover??(k.g&&k.g.cover)??cover??2);if(k.need)return k.need;
+  const key=k.g||k;if(REQ_CACHE.has(key))return REQ_CACHE.get(key);const r0=Math.random,sn=new Set;Math.random=mb32(7);
+  try{for(let i=0;i<60;i++){try{sn.add(String(k.g().q))}catch(e){}}}finally{Math.random=r0}
+  const D=sn.size,v=D>=20?3:Math.min(6,Math.max(3,Math.ceil(D/2.5)));REQ_CACHE.set(key,v);return v}
+
+// Lesson size cap: split any topic whose best case (kpReq summed over its parts) is over `cap` into the fewest lessons
+// of ≤ cap, as evenly as possible, keeping parts in order. A single part over the cap is a lesson on its own; a coverage
+// part over twice the cap is first cut into equal runs of its items (24 letter questions → 8 + 8 + 8). The first lesson keeps the
 // topic's id (so progress stays with it); later ones get id_2, id_3… Anything built on the topic now builds on its last
-// lesson. A part marked mix:true (not the first) makes every part of its topic a lesson of its own. TS/TA (the course's TSPLIT/TSPLIT_AT) record the new ids so the engine copies over progress made before `at`.
-function capSplit(T,cap,at,TS,TA){const cost=k=>{const it=k.items||(k.g&&k.g.items);return it?it.length*(k.cover??(k.g&&k.g.cover)??2):2},last={};
- // a single coverage part over the cap is first cut into equal runs of its items, e.g. 12 letter pairs → 6 + 6
- const cut=k=>{const it=k.items,cv=k.cover??2;if(!it||!k.gi||it.length*cv<=cap)return [k];const m=Math.ceil(it.length*cv/cap),sz=Math.ceil(it.length/m),out=[];
-   for(let j=0;j<it.length;j+=sz){const sub=it.slice(j,j+sz);out.push({...k,n:`${k.n} (${out.length+1} of ${m})`,items:sub,g:()=>k.gi(pick(sub),R(0,cv))})}return out};
- for(let i=0;i<T.length;i++){let t=T[i];if(t.kp.some(k=>cost(k)>cap)){t=T[i]={...t,kp0:t.kp0||t.kp.length,kp:t.kp.flatMap(cut)}}const c=t.kp.map(cost),sep=t.kp.some((k,j)=>j&&k.mix);if(!sep&&c.reduce((a,b)=>a+b,0)<=cap)continue;
-  // a topic with a "mixed" part (all its items shuffled together) gets one lesson per part
-  let best=sep?{r:c.map((_,j)=>j+1)}:null;for(let n=2;n<=c.length&&!best;n++){const go=(j,left,cur)=>{if(left===1){const r=[...cur,c.length];const sz=r.map((e,x)=>c.slice(x?r[x-1]:0,e).reduce((a,b)=>a+b,0));
-     if(Math.max(...sz)<=cap&&(!best||Math.max(...sz)<best.m))best={r,m:Math.max(...sz)};return}for(let e=j+1;e<=c.length-left+1;e++)go(e,left-1,[...cur,e])};go(0,n,[])}
-  if(!best)continue;const parts=best.r.map((e,x)=>t.kp.slice(x?best.r[x-1]:0,e)),ids=parts.map((_,x)=>x?t.id+'_'+(x+1):t.id);
+// lesson. A part marked mix:true (not the first) makes every part of its topic a lesson of its own. TS/TA (the course's TSPLIT/TSPLIT_AT)
+// record the new ids so the engine copies over progress made before `at`.
+// prev {cap,v,at}: the rules the course split by before (v1 = every non-coverage part cost 2, coverage cut above cap). Each new
+// lesson that the old split had inside a different lesson gets a carry [oldLesson,newLesson,prev.at] in SPLIT_CARRY, so a topic
+// mastered under the old split stays mastered under the new one. Change the rules again → pass the old ones as prev.
+const SPLIT_CARRY=[];
+function capPlan(t,cap,cost,cutAt){const cv=k=>k.cover??2;
+ const cut=k=>{const it=k.items;if(!it||!k.gi||it.length*cv(k)<=cutAt)return [k];const m=Math.ceil(it.length*cv(k)/cap),sz=Math.ceil(it.length/m),out=[];
+   for(let j=0;j<it.length;j+=sz){const sub=it.slice(j,j+sz);out.push({...k,n:`${k.n} (${out.length+1} of ${m})`,items:sub,g:()=>k.gi(pick(sub),R(0,cv(k)-1)),_o:k._o})}return out};
+ const kp=t.kp.map((k,o)=>({...k,_o:o})).flatMap(cut),c=kp.map(cost),sep=kp.some((k,j)=>j&&k.mix);
+ if(!sep&&c.reduce((a,b)=>a+b,0)<=cap)return {kp,r:[kp.length]};
+ let best=sep?{r:c.map((_,j)=>j+1)}:null;
+ for(let n=2;n<=c.length&&!best;n++){const go=(j,left,cur)=>{if(left===1){const r=[...cur,c.length],sz=r.map((e,x)=>c.slice(x?r[x-1]:0,e).reduce((a,b)=>a+b,0)),ln=r.map((e,x)=>e-(x?r[x-1]:0));
+     if(sz.every((z,x)=>z<=cap||ln[x]===1)&&(!best||Math.max(...sz)<best.m))best={r,m:Math.max(...sz)};return}for(let e=j+1;e<=c.length-left+1;e++)go(e,left-1,[...cur,e])};go(0,n,[])}
+ return {kp,r:best?best.r:[kp.length]}}
+function capSplit(T,cap,at,TS,TA,prev){const last={},cost=k=>kpReq(k);
+ for(let i=0;i<T.length;i++){const t=T[i],P=capPlan(t,cap,cost,2*cap);
+  // where the old rules put each original part: old lesson id per original part index
+  let oldOf=null;if(prev){const O=capPlan(t,prev.cap,prev.v===1?(k=>{const it=k.items||(k.g&&k.g.items);return it?it.length*(k.cover??2):2}):cost,prev.v===1?prev.cap:2*prev.cap);oldOf={};
+    O.r.forEach((e,x)=>{for(const k of O.kp.slice(x?O.r[x-1]:0,e))if(!(k._o in oldOf))oldOf[k._o]=x?t.id+'_'+(x+1):t.id})}
+  const parts=P.r.map((e,x)=>P.kp.slice(x?P.r[x-1]:0,e)),ids=parts.map((_,x)=>x?t.id+'_'+(x+1):t.id);
+  if(oldOf)parts.forEach((kp,x)=>{const o=oldOf[kp[0]._o];if(x&&o&&o!==ids[x])SPLIT_CARRY.push([o,ids[x],prev.at])});
+  if(parts.length===1){if(P.kp.length!==t.kp.length)T[i]={...t,kp0:t.kp0||t.kp.length,kp:P.kp};continue}
   // encompassing weight of a later piece on an earlier one = the share of the earlier piece's items it practises
   // (a mixed piece holding all the letters → 1, a piece with different letters → 0). Pieces without item lists: .5 on the one before, as before.
   const its=kp=>{const a=kp.map(k=>k.items||(k.g&&k.g.items));return a.every(Boolean)?new Set(a.flat().map(v=>JSON.stringify(v))):null},IT=parts.map(its);
