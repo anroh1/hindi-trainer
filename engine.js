@@ -15,7 +15,7 @@ const UP={};for(const t of T)for(const [e,w] of Object.entries(FLOW[t.id]))(UP[e
 const DAY=864e5,HR=36e5,KEY=MOD.key,EXAM=MOD.exam?new Date(MOD.exam).getTime():0,NOEX=!MOD.exam,MOCKN=MOD.mock?.name||'Mock test';
 const Ivl=r=>(MOD.ivl||1)*2**(Math.max(0,r)-1);           // days
 let S=fresh();
-function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[]}}
+function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null}}
 const st=id=>S.t[id]||(S.t[id]={st:'new',rep:0,mem:0,last:0,speed:0,fails:{},failAt:0});
 const learned=id=>S.t[id]?.st==='learned';
 const memNow=(id,t=Date.now())=>{const s=S.t[id];if(!s||s.st!=='learned')return 0;return s.mem*.5**(((t-s.last)/DAY)/Ivl(s.rep))};
@@ -68,6 +68,7 @@ function lessonPick(){const t=Date.now(),due=T.filter(x=>isDue(x.id,t)).map(x=>x
   for(const x of T)if(frontier(x.id)&&!cool(x.id)){const c=due.filter(d=>(FLOW[x.id][d]||0)>=.5).length,sc=c*10-DEPTH[x.id]-(S.t[x.id]?.st==='failed'?4:0);if(!best||sc>best.sc)best={id:x.id,sc}}
   return best&&best.id}
 function nextTask(){const t=Date.now();S.remed=S.remed.filter(learned);
+  if(quizDue())return {type:'quiz',why:`You've earned ${xpSinceQuiz()} XP since your last quiz. Time for a timed, mixed check with no notes. Lessons and reviews wait until it's done.`};
   {const rr=revRun(),lp=rr>=REV_CAP&&lessonPick();if(lp)return {type:'lesson',id:lp,cap:rr,why:`You've done ${rr} reviews in a row, so here's something new. Your reviews are still listed below and will keep.`}}
   if(S.remed.length)return {type:'review',id:S.remed[0],why:'Remedial review: this is a key prerequisite for something you got stuck on.'};
   const due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);
@@ -75,8 +76,6 @@ function nextTask(){const t=Date.now();S.remed=S.remed.filter(learned);
   if(due.length){let best=null;for(const id of due){const c=covers(id,true),od=t-dueAt(id);if(!best||c>best.c||(c===best.c&&od>best.od))best={id,c,od,type:'review'}}
     for(const x of T)if(frontier(x.id)&&!cool(x.id)){const c=covers(x.id,false);if(c>best.c)best={id:x.id,c,type:'lesson'}}
     return best.type==='lesson'?{type:'lesson',id:best.id,why:`New lesson. It also refreshes ${best.c} due review${best.c>1?'s':''}, which saves you doing them separately.`}:{type:'review',id:best.id,why:best.c>1?`Review due. Passing it also counts for ${best.c-1} other due topic${best.c>2?'s':''}.`:'Review due. Your memory of this is starting to fade, which is when a review strengthens it most.'}}
-  const nl=T.filter(x=>learned(x.id)).length;
-  if(S.sinceQuiz>=4&&nl>=5)return {type:'quiz',why:'You\'ve done four lessons since your last quiz. Time for a timed, mixed check with no notes.'};
   const fr=T.filter(x=>frontier(x.id));let best=null,bs=-1e9;const rec=S.recent.slice(-2);
   for(const x of fr){let sc=0;if(cool(x.id))sc-=100;else if(S.t[x.id]?.st==='failed')sc-=4;if(!rec.includes(x.s))sc+=3;sc-=DEPTH[x.id]*.5;for(const [e,w] of Object.entries(FLOW[x.id]))if(learned(e)&&memNow(e,t)<.65)sc+=2*w;if(sc>bs){bs=sc;best=x}}
   if(best&&bs>-50)return {type:'lesson',id:best.id,why:`New topic on your frontier: you've mastered all its prerequisites.${rec.includes(best.s)?'':' It\'s from a different strand than your last task, so similar topics don\'t blur together.'}`};
@@ -132,8 +131,9 @@ function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);
   {const sn=new Set,u=[];for(const r of [...(a.past||[]),...(b.past||[])])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}u.sort((x,y)=>x.t-y.t);o.past=u.slice(-PAST_CAP)}  // past tasks: union by time, both devices
   {const sn=new Set,u=[];for(const r of [...(a.talk||[]),...(b.talk||[])])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}u.sort((x,y)=>x.t-y.t);o.talk=u.slice(-60)}
   o.diag=Math.max(a.diag||0,b.diag||0);o.remed=[...new Set([...(a.remed||[]),...(b.remed||[])])];
+  if(typeof rdMerge==='function'&&(a.read||b.read))o.read=rdMerge(a.read,b.read);  // reading-speed trainer (read/store.js): per-item, per-device merge
   o.reset=R;o.updated=Math.max(a.updated,b.updated);return o}
-const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t)]);
+const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),x.read?.at||0]);
 addEventListener('pagehide',()=>{if(dirty){clearTimeout(stimer);push()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty){clearTimeout(stimer);push()}});
 try{const l=localStorage.getItem(KEY);if(l)S=normalize(JSON.parse(l))}catch(e){}
@@ -170,7 +170,7 @@ function sideHTML(){const m=xpDays(),today=mid(Date.now()),n=T.filter(x=>learned
 // At most LIST_CAP items: up to 3 lessons when reviews are due, the rest reviews; spare slots go to the other kind.
 function openedAt(id){const s=S.t[id];let t=s?.demoted||0;const pre=new Set(TOP[id].pre);
   if(pre.size)for(const l of S.log)if((l.k==='lesson'||l.k==='diag')&&pre.has(l.id)&&l.t>t)t=l.t;return t}
-function taskList(){const t=Date.now();NT=nextTask();
+function taskList(){const t=Date.now();NT=nextTask();if(NT.type==='quiz')return [{type:'quiz'}];
   const les=T.filter(x=>frontier(x.id)&&!cool(x.id)).map(x=>({type:'lesson',id:x.id,at:openedAt(x.id),o:DEPTH[x.id]}))
     .sort((a,b)=>a.at-b.at||a.o-b.o);
   let rev=T.filter(x=>isDue(x.id,t)).map(x=>({type:'review',id:x.id,at:dueAt(x.id)})).sort((a,b)=>a.at-b.at);
@@ -181,7 +181,6 @@ function taskList(){const t=Date.now();NT=nextTask();
   if(les.length)rev=rev.slice(0,Math.max(0,REV_CAP-revRun()));
   const nl=Math.min(les.length,Math.max(LIST_CAP-rev.length,3)),nr=Math.min(rev.length,LIST_CAP-nl);
   const L=[...les.slice(0,nl),...rev.slice(0,nr)];
-  if(NT.type==='quiz'&&L.length<LIST_CAP)L.push({type:'quiz'});
   return L}
 // a lesson earns 5 for finishing plus 2 per part: XP is paid for the first 2 right answers in each part (longer coverage parts and retries earn no extra)
 const lessonXP=id=>XP.lessonDone+XP.lessonPart*TOP[id].kp.length;
@@ -202,8 +201,8 @@ function renderNext(){header();const run=!!cur;$('#v-learn').classList.toggle('r
   if(!MOD.noDiag&&!S.diag&&!T.some(x=>learned(x.id)))h+=`<div class="next"><span class="kind">Start here</span><h2>Find your starting point</h2><p class="why">A short adaptive placement check, one question per skill. A wrong answer gets a second question; miss that too and the skill goes into your lessons, but the check still tests what's built on it. <b>I don't know</b> skips the skill and everything built on it, so use it rather than guessing.</p><div class="row"><button class="btn go" data-a="diag">Start placement check</button><button class="btn ghost" data-a="skipdiag">Skip, start from lesson 1</button></div></div>`;
   const L=taskList();
   if(NT&&NT.type==='wait')h+=`<p class="note">Take a short break from "${TOP[NT.id].n}" before retrying it: a pause lets the first attempt settle.</p>`;
-  h+=L.length?L.map(taskCard).join(''):`<div class="next"><span class="kind">All caught up</span><h2>Nothing is due right now</h2><p class="why">Every skill you've learned is still fresh. Rehearse with a quiz below, or come back later.</p></div>`;
-  const n=nLearned();h+=`<h3 class="sec">Optional</h3><button class="task" data-a="pquiz" ${n<PQ_MIN?'disabled':''}><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>${PQN}</span><span class="tx">${n>=PQ_MIN?XP.quizQ*pqSize(n)+' XP':'locked'}</span></span><span class="tname">${n>=PQ_MIN?`${pqSize(n)} questions across your mastered topics, ${pqSize(n)*PQ_MIN_PER_Q} min`:`Unlocks at ${PQ_MIN} mastered skills (you have ${n})`}</span></button>`+(MOD.mock.hide?'':`<button class="task" data-a="mock"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>${MOCKN}</span><span class="tx">${XP.quizQ*MOD.mock.n} XP</span></span><span class="tname">${MOD.mock.desc}</span></button>`)+(DRL.length?`<button class="task" data-a="phub"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">∞</span>Practice hub</span><span class="tx">${DRL.length} drills</span></span><span class="tname">${MOD.phubDesc||'Free practice drills. Nothing is recorded.'}</span></button>`:'')+(!MOD.noDiag&&S.diag&&T.some(x=>!learned(x.id))?`<button class="task" data-a="diag"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>Placement check</span><span class="tx">1 XP per skill</span></span><span class="tname">Skip lessons for skills you already know. Skills you've mastered are left out.</span></button>`:'')+ext('optional');
+  h+=L.length?L.map(taskCard).join(''):`<div class="next"><span class="kind">All caught up</span><h2>Nothing is due right now</h2><p class="why">Every skill you've learned is still fresh. Practice in the Practice hub below, or come back later.</p></div>`;
+  const n=nLearned();h+=`<h3 class="sec">Optional</h3>`+''+(MOD.mock.hide?'':`<button class="task" data-a="mock"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>${MOCKN}</span><span class="tx">${XP.quizQ*MOD.mock.n} XP</span></span><span class="tname">${MOD.mock.desc}</span></button>`)+(DRL.length?`<button class="task" data-a="phub"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">∞</span>Practice hub</span><span class="tx">${PSEC?PSEC.length+' areas':DRL.length+' drills'}</span></span><span class="tname">${MOD.phubDesc||'Free practice drills. Nothing is recorded.'}</span></button>`:'')+(!MOD.noDiag&&S.diag&&T.some(x=>!learned(x.id))?`<button class="task" data-a="diag"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>Placement check</span><span class="tx">1 XP per skill</span></span><span class="tname">Skip lessons for skills you already know. Skills you've mastered are left out.</span></button>`:'')+ext('optional');
   $('#next').innerHTML=h;$('#hist').innerHTML=histHTML()}
 // ---------- Course page ----------
 function renderCourse(){const keys=Object.keys(STR);let firstOpen=keys.findIndex(k=>T.some(t=>t.s===k&&!learned(t.id)));
@@ -328,7 +327,7 @@ function render(){renderNext();const r=$('#run');if(!cur){r.innerHTML='';return}
     r.innerHTML=`<div class="card"><div class="top"><span>Placement check · ${STR[TOP[id].s]} · ${TOP[id].n}</span><span>${c.placed} placed · <button class="btn ghost" data-a="dstop" style="min-height:36px;padding:4px 10px">Finish here</button></span></div>${c.note||''}${qBlock(c.q)}${c.fb||''}<div class="row">${c.fb?(c.pend?'<button class="btn go" data-a="dmore">Next question</button>':'<button class="btn go" data-a="dnext">Next</button>'):'<button class="btn go" data-a="dcheck">Check</button><button class="btn ghost" data-a="dknow">I don\'t know</button>'}</div></div>`}
   else if(c.type==='preview'){const t=TOP[c.id];
     r.innerHTML=`<div class="card"><div class="top"><span>Preview · ${t.n}</span><button class="btn ghost" data-a="quit">Close</button></div>${t.kp.map((k,i)=>`<h3>Part ${i+1}: ${k.n}</h3><div class="teach">${k.t}</div>${k.noEx?'':exHTML(c.exs[i],k.v)}`).join('')}${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Nothing in a preview is recorded. ${frontier(c.id)?'This skill is ready to learn.':learned(c.id)?'You have mastered this.':t.pre.every(learned)&&gateWait(c.id).length?'It opens once you finish '+STR[TOP[gateWait(c.id)[0].id].s]+' ('+gateWait(c.id).length+' topic'+(gateWait(c.id).length>1?'s':'')+' left before it).':'Its prerequisites come first: '+t.pre.map(p=>TOP[p].n).join(', ')+'.'}</p></div>`}
-  else if(c.type==='phub'){r.innerHTML=`<div class="card"><div class="top"><span>Practice hub</span><button class="btn ghost" data-a="quit">Close</button></div><p class="note">Free practice. Nothing here changes your lessons, reviews or XP.</p>${DRL.map((d,i)=>`<button class="task" data-a="drill" data-d="${i}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${d.icon||'∞'}</span>${d.name}</span><span class="tx">${d.n?d.n+' questions':'endless'}</span></span><span class="tname">${d.desc}</span></button>`).join('')}</div>`;return}
+  else if(c.type==='phub'){r.innerHTML=phubHTML(c);return}
   else if(c.type==='drill'){r.innerHTML=drillHTML();if(!c.fb&&!c.done)setTimeout(()=>{const e=$('#in0')||document.querySelector('#run .opt');if(e)e.focus({preventScroll:true})},0);return}
   else if(c.type==='past'){r.innerHTML=pastHTML(c.rec,c.xp)}
   else if(c.type==='msg'){r.innerHTML=`<div class="card"><h3 style="margin-top:0">${c.h}</h3><p>${c.p}</p><button class="btn go" data-a="done">Continue</button></div>`}
@@ -379,27 +378,17 @@ function lessonQ(c){const k=TOP[c.id].kp[c.k],it=kpItems(k);c.ci=null;if(!it)ret
 // a plain part: right answers so far out of kpReq; it also has to end on two right in a row
 function reqPips(c,k){const n=kpReq(k),d=Math.min(c.pxp||0,n),L=kpLimit(k);return `<span class="pips" aria-label="${d} of ${n} right, ${c.wrong} of ${L} mistakes" title="This part needs ${n} right answers, the last two in a row. ${endRule(k).replace(/^a/,'A')}.">${d}/${n}${d>=n&&c.streak<2?' · now 2 in a row':''}${c.wrong?` · <span style="color:var(--bad,#c33)">${c.wrong}/${L} ✕</span>`:''}</span>`}
 function covPips(c,k){const it=kpItems(k),n=kpCover(k),d=it.reduce((a,_,i)=>a+Math.min(c.cov?c.cov[i]||0:0,n),0),L=kpLimit(k);return `<span class="pips" aria-label="${d} of ${it.length*n} answered, ${c.wrong} of ${L} mistakes" title="Each of the ${it.length} items needs ${n} right answer${n>1?'s':''}; a miss resets that item. ${endRule(k).replace(/^a/,'A')}.">${d}/${it.length*n}${c.wrong?` · <span style="color:var(--bad,#c33)">${c.wrong}/${L} ✕</span>`:''}</span>`}
-function startLesson(id){cur={type:'lesson',id,k:0,ph:'teach',streak:0,wrong:0,mist:0,hist:[],segs:[],qn:0,seen:[],t0:Date.now(),tl:Date.now(),rec:[]};cur.ex=freshQ(TOP[id].kp[0].g,cur);render()}
-function startReview(id){const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),due0:T.filter(x=>x.id!==id&&isDue(x.id)).map(x=>x.id)};cur.qs=[...Array(need).keys()].map(i=>freshQ(TOP[id].kp[kps[i%kps.length]].g,cur));render()}
+function startLesson(id){if(quizDue()){startQuiz(false);return}cur={type:'lesson',id,k:0,ph:'teach',streak:0,wrong:0,mist:0,hist:[],segs:[],qn:0,seen:[],t0:Date.now(),tl:Date.now(),rec:[]};cur.ex=freshQ(TOP[id].kp[0].g,cur);render()}
+function startReview(id){if(quizDue()){startQuiz(false);return}const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),due0:T.filter(x=>x.id!==id&&isDue(x.id)).map(x=>x.id)};cur.qs=[...Array(need).keys()].map(i=>freshQ(TOP[id].kp[kps[i%kps.length]].g,cur));render()}
 function startQuiz(mock){let pool=mock?T.slice():T.filter(x=>learned(x.id));if(!pool.length){cur={type:'msg',h:'Nothing to quiz yet',p:'Learn a few skills first. Quizzes only cover what you have learned.'};render();return}
   const n=mock?MOD.mock.n:Math.min(QUIZ_N,Math.max(4,pool.length));const items=[];const w=x=>mock?1:1/(1+(S.t[x.id].rep||0));
   const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4){const qc={};let q;for(let t=0;t<20;t++){q=pick(pk.kp).g();if(!items.slice(-RECENT).some(x=>sameItem(x.q,q)))break}items.push({id:pk.id,q})}}
   cur={type:'quiz',mock,items,i:0,res:[],t0:Date.now(),end:Date.now()+(mock?MOD.mock.min:12)*6e4};clearInterval(tick);tick=setInterval(clockTick,1000);render()}
-// optional practice quiz: only learned topics, breadth across strands, between PQ_MIN and PQ_MAX topics
-const PQ_MIN=5,PQ_MAX=10,PQ_MIN_PER_Q=3;
-const nLearned=()=>T.filter(x=>learned(x.id)).length;
-const pqSize=n=>Math.min(n,Math.max(PQ_MIN,Math.min(PQ_MAX,Math.round(n*.6))));
-function pqBtn(){const n=nLearned();return `<button class="btn ghost" data-a="pquiz" ${n<PQ_MIN?'disabled aria-disabled="true"':''}>${PQN}${n>=PQ_MIN?` (${pqSize(n)} Q, ${pqSize(n)*PQ_MIN_PER_Q} min)`:''}</button>`}
-function pqNote(){const n=nLearned();return n<PQ_MIN?`<p class="note">The practice quiz unlocks once you've mastered ${PQ_MIN} skills (you have ${n}). It needs at least ${PQ_MIN} topics so it can test across different areas.</p>`:''}
-function pqPick(){const t=Date.now(),L=T.filter(x=>learned(x.id)),k=pqSize(L.length);
-  const score=x=>(1-memNow(x.id,t))+1/(1+(S.t[x.id].rep||0))+Math.random()*.6;
-  const by={};for(const x of L)(by[x.s]=by[x.s]||[]).push(x);for(const g of Object.values(by))g.sort((a,b)=>score(b)-score(a));
-  const order=shuf(Object.keys(by)),out=[];
-  while(out.length<k)for(const sk of order){if(out.length>=k)break;const g=by[sk];if(g.length)out.push(g.shift())}
-  return shuf(out)}
-function startPractice(){const n=nLearned();if(n<PQ_MIN){cur={type:'msg',h:`${PQN}: locked`,p:`You need ${PQ_MIN} mastered skills first; you have ${n}.`};render();return}
-  const items=pqPick().map(x=>({id:x.id,q:pick(x.kp).g()}));
-  cur={type:'quiz',mock:false,practice:true,label:PQN,items,i:0,res:[],end:Date.now()+items.length*PQ_MIN_PER_Q*6e4};clearInterval(tick);tick=setInterval(clockTick,1000);render()}
+// scheduled quiz (20 Dec 2026): one comes due after every QUIZ_XP earned since the last quiz (needs 5 mastered skills).
+// While it's due it is the only task: lessons and reviews wait until it's done. There is no optional quiz any more.
+const QUIZ_XP=MOD.quizXP||100,nLearned=()=>T.filter(x=>learned(x.id)).length;
+function xpSinceQuiz(){let x=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.k==='quiz')break;x+=l.xp||0}return x}
+const quizDue=()=>!cur?.mock&&nLearned()>=5&&xpSinceQuiz()>=QUIZ_XP;
 function finishQuiz(){const c=cur;if(c.done)return;clearInterval(tick);c.raw=c.raw||[];if(c.timeout&&c.i<c.items.length&&c.res[c.i]==null){try{const it=c.items[c.i],v=readAns(it.q);if(String(v).replace(/,/g,'').trim()){c.raw[c.i]=v;c.res[c.i]=grade(it.q,v).ok}}catch(e){}}while(c.res.length<c.items.length)c.res.push(false);c.done=true;
   c.items.forEach((it,i)=>{if(!c.res[i])noteMiss(c.practice?'practice quiz':c.mock?'mock test':'quiz',it.id,it.q,c.raw[i]);if(!learned(it.id)){if(c.res[i]&&c.mock)evidence(it.id,.5);return}if(c.res[i])rep(it.id,1,1);else{rep(it.id,-.5,0);if(!S.remed.includes(it.id))S.remed.push(it.id)}});
   addLog(c.practice?'pquiz':c.mock?'mock':'quiz',null,c.res.filter(Boolean).length,XP.quizQ*c.res.filter(Boolean).length);
@@ -407,14 +396,23 @@ function finishQuiz(){const c=cur;if(c.done)return;clearInterval(tick);c.raw=c.r
 function startDiag(){const had=new Set(T.filter(x=>learned(x.id)).map(x=>x.id));cur={type:'diag',order:T.map(x=>x.id),i:-1,skip:new Set(had),had,get placed(){return T.filter(x=>learned(x.id)&&!had.has(x.id)).length}};diagNext()}
 // Drills: optional practice a course defines in DRILLS=[{name,desc,n?,g(i,state)}]. n = a fixed-length test, no n = endless. Nothing is recorded.
 const DRL=typeof DRILLS!=='undefined'?DRILLS:[],PQN=MOD.pqName||'Practice quiz';
+// Practice hub areas (v2.10): a course may set PHUB_SECS=[{k,n,ic,d}] and give each drill sec:k. The hub then opens on one card per
+// area, and each area lists its drills plus anything a layer adds through EXT.phub(k) (voice.js puts Talk under 'speak').
+const PSEC=typeof PHUB_SECS!=='undefined'&&DRL.some(d=>d.sec)?PHUB_SECS:null;
+const drillCard=(d,i)=>`<button class="task" data-a="drill" data-d="${i}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${d.icon||'∞'}</span>${d.name}</span><span class="tx">${d.n?d.n+' questions':'endless'}</span></span><span class="tname">${d.desc}</span></button>`;
+function phubHTML(c){const note='<p class="note">Free practice. Nothing here changes your lessons, reviews or XP.</p>';
+  if(!PSEC)return `<div class="card"><div class="top"><span>Practice hub</span><button class="btn ghost" data-a="quit">Close</button></div>${note}${DRL.map(drillCard).join('')}</div>`;
+  const sec=PSEC.find(x=>x.k===c.sec);
+  if(!sec)return `<div class="card"><div class="top"><span>Practice hub</span><button class="btn ghost" data-a="quit">Close</button></div>${note}${PSEC.map(x=>{const n=DRL.filter(d=>d.sec===x.k).length+(+ext('phubCount',x.k)||0);return !n?'':`<button class="task" data-a="psec" data-k="${x.k}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${x.ic}</span>${x.n}</span><span class="tx">${n} option${n===1?'':'s'}</span></span><span class="tname">${x.d}</span></button>`}).join('')}</div>`;
+  return `<div class="card"><div class="top"><span>Practice hub · ${sec.n}</span><span class="row" style="margin:0"><button class="btn ghost" data-a="phub">All areas</button><button class="btn ghost" data-a="quit">Close</button></span></div>${note}${ext('phub',sec.k)}${DRL.map((d,i)=>d.sec===sec.k?drillCard(d,i):'').join('')}</div>`}
 function startDrill(i){const d=DRL[i];cur={type:'drill',d,di:i,i:0,ok:0,streak:0,best:0,miss:[],st:{}};cur.q=d.g(0,cur.st);location.hash='learn';render();window.scrollTo(0,0)}
 function drillHTML(){const c=cur,d=c.d;
-  if(c.done){const pct=Math.round(100*c.ok/c.i);return `<div class="card"><div class="top"><span>${d.name}</span><button class="btn ghost" data-a="quit">Close</button></div><h3 style="margin-top:0">${c.ok} / ${c.i} right (${pct}%)</h3>${c.miss.length?`<p>To go over:</p><ul>${c.miss.map(m=>`<li>${m}</li>`).join('')}</ul>`:'<p>No misses. Well done.</p>'}<p class="note">Practice only: nothing here changes your lessons or reviews.</p><div class="row"><button class="btn go" data-a="xagain">Go again</button><button class="btn ghost" data-a="phub">Practice hub</button></div></div>`}
+  if(c.done){const pct=Math.round(100*c.ok/c.i);return `<div class="card"><div class="top"><span>${d.name}</span><button class="btn ghost" data-a="quit">Close</button></div><h3 style="margin-top:0">${c.ok} / ${c.i} right (${pct}%)</h3>${c.miss.length?`<p>To go over:</p><ul>${c.miss.map(m=>`<li>${m}</li>`).join('')}</ul>`:'<p>No misses. Well done.</p>'}<p class="note">Practice only: nothing here changes your lessons or reviews.</p><div class="row"><button class="btn go" data-a="xagain">Go again</button><button class="btn ghost" data-a="phub" data-k="${d.sec||''}">${PSEC&&d.sec?(PSEC.find(x=>x.k===d.sec)||{}).n||'Practice hub':'Practice hub'}</button></div></div>`}
   const head=d.n?`question ${c.i+1} of ${d.n} · ${c.ok} right`:`${c.ok} right of ${c.i}${c.streak>1?` · streak ${c.streak}`:''}${c.best>2?` · best ${c.best}`:''}`;
   return `<div class="card"><div class="top"><span>${d.name} · ${head}</span><button class="btn ghost" data-a="xstop" style="min-height:36px;padding:4px 10px">${d.n?'Stop':'Finish'}</button></div>${qBlock(c.q)}${c.fb||''}<div class="row">${c.fb?`<button class="btn go" data-a="xnext">${d.n&&c.i>=d.n?'See results':'Next'}</button>`:'<button class="btn go" data-a="xcheck">Check</button>'}</div></div>`}
 function drillAct(a){const c=cur;if(!c||c.type!=='drill')return;
   if(a==='xagain'){startDrill(c.di);return}
-  if(a==='xstop'){if(c.i){c.done=true;render()}else{cur={type:'phub'};render()}return}
+  if(a==='xstop'){if(c.i){c.done=true;render()}else{cur={type:'phub',sec:c.d.sec};render()}return}
   if(a==='xcheck'){if(c.fb)return;const v=readAns(c.q);if(c.q.kind!=='multi'&&v==='')return;const ok=grade(c.q,v).ok;c.i++;
     if(ok){c.ok++;c.streak++;c.best=Math.max(c.best,c.streak)}else{c.streak=0;c.miss.push(`${c.q.q.replace(/<br>.*$/,'')} → <span class="m">${c.q.show}</span>`)}
     c.fb=ok?`<div class="fb ok" role="status"><h4>Right</h4>${ext('fb',c.q)}${c.q.steps?.length?stepsHTML(c.q.steps):''}</div>`:(()=>{const y=yours(c.q,v);return `<div class="fb no" role="status"><h4>Not quite</h4>${y!=null?`<div>Your answer: <span class="m">${y===''?'(blank)':esc(y)}</span></div>`:''}<div>Answer: <span class="m">${c.q.show}</span></div>${ext('fb',c.q)}${c.q.why&&y&&c.q.why[y]?`<p class="why">${c.q.why[y]}</p>`:''}${stepsHTML(c.q.steps||[])}</div>`})();
@@ -427,7 +425,7 @@ function diagEnd(){S.diag=1;save();const n=cur.placed;cur={type:'msg',h:`Placeme
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=cur;
   if(a==='past'){const r=pastAll().find(x=>x.t===+b.dataset.pt);if(r&&(TOP[r.id]||!r.id)){cur={type:'past',rec:r,xp:+b.dataset.px||0,y:window.scrollY};render();window.scrollTo(0,0)}return}
   if(a==='opt'){document.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-pressed',o===b?'true':'false'));return}
-  if(a==='start'){startTask();return}if(a==='quiz'){startQuiz(false);return}if(a==='mock'){startQuiz(true);return}if(a==='pquiz'){startPractice();return}if(a==='drill'){startDrill(+b.dataset.d);return}if(a==='phub'){cur={type:'phub'};location.hash='learn';render();window.scrollTo(0,0);return}if(a==='xcheck'||a==='xnext'||a==='xagain'||a==='xstop'){drillAct(a);return}
+  if(a==='start'){startTask();return}if(a==='quiz'){startQuiz(false);return}if(a==='mock'){startQuiz(true);return}if(a==='drill'){startDrill(+b.dataset.d);return}if(a==='phub'||a==='psec'){cur={type:'phub',sec:b.dataset.k||undefined};location.hash='learn';render();window.scrollTo(0,0);return}if(a==='xcheck'||a==='xnext'||a==='xagain'||a==='xstop'){drillAct(a);return}
   if(a==='task'){const t=b.dataset.t,id=b.dataset.id;if(t==='review')startReview(id);else if(t==='lesson')startLesson(id);else startQuiz(false);window.scrollTo(0,0);return}if(a==='diag'){startDiag();return}if(a==='skipdiag'){S.diag=1;save();render();return}
   if(a==='talk'||a==='flag'){const f=FBQ[+b.dataset.fi];if(!f)return;const r=qRec(cur?.type||'',f.id,f.q,f.raw);r.ctx=cur?.mock?'mock test':cur?.practice?'practice quiz':cur?.type||'';
     if(a==='talk'){copyText(talkText(r),b,'Copied: paste it into Claude Code');return}
@@ -520,7 +518,7 @@ function selectNode(id){SEL=id;drawMap();const pn=$('#node');if(!id){pn.hidden=t
   const r=$('#mapwrap').getBoundingClientRect(),p=MAPDIM.P[id],wide=r.width>700,pw=wide?400:0,ph=wide?0:r.height*.55;
   if(CAM.k<.7){CAM.k=.9}const sx=CAM.tx+p.x*CAM.k,sy=CAM.ty+p.y*CAM.k;
   if(sx<40||sx>r.width-pw-40||sy<80||sy>r.height-ph-40||CAM.k===.9){CAM.tx=(r.width-pw)/2-p.x*CAM.k;CAM.ty=(r.height-ph)/2-p.y*CAM.k}applyCam()}
-function nodePanel(id){const t=TOP[id],s=S.t[id],L1=learned(id);$('#node').innerHTML=`<div class="top row" style="justify-content:space-between"><span class="note">${STR[t.s]} · ${L1?`mastered · memory ${Math.round(memNow(id)*100)}% · reps ${s.rep.toFixed(1)}`:frontier(id)?'ready to learn':S.t[id]?.st==='failed'?'paused, retry after a break':'locked'}</span><button class="btn ghost" data-m="close" aria-label="Close panel" style="min-height:36px;padding:2px 12px">×</button></div><h3 style="margin:.2em 0 .4em">${t.n}</h3><p><b>Builds on:</b> ${t.pre.map(p=>TOP[p].n).join(', ')||'nothing, it\'s a foundation'}.<br><b>Unlocks:</b> ${(KIDS[id]||[]).map(k=>TOP[k].n).join(', ')||'nothing yet, it\'s at the top'}.</p>${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Parts: ${t.kp.map(k=>k.n).join(' · ')}${Object.keys(FLOW[id]).length?`. Passing it also credits: ${Object.entries(FLOW[id]).map(([e,w])=>`${TOP[e].n} (${Math.round(w*100)}%)`).join(', ')}`:''}.</p><div class="row"><button class="btn ghost" data-a="prev" data-id="${id}">Preview lesson</button>${frontier(id)?`<button class="btn go" data-a="learnit" data-id="${id}">Learn it now</button>`:''}${L1?`<button class="btn ghost" data-a="revit" data-id="${id}">Review now</button>`:''}</div>${ext('node',id)}`}
+function nodePanel(id){const t=TOP[id],s=S.t[id],L1=learned(id);$('#node').innerHTML=`<div class="top row" style="justify-content:space-between"><span class="note">${STR[t.s]} · ${L1?`mastered · memory ${Math.round(memNow(id)*100)}% · reps ${s.rep.toFixed(1)}`:frontier(id)?'ready to learn':S.t[id]?.st==='failed'?'paused, retry after a break':'locked'}</span><button class="btn ghost" data-m="close" aria-label="Close panel" style="min-height:36px;padding:2px 12px">×</button></div><h3 style="margin:.2em 0 .4em">${t.n}</h3><p><b>Builds on:</b> ${t.pre.map(p=>TOP[p].n).join(', ')||'nothing, it\'s a foundation'}.<br><b>Unlocks:</b> ${(KIDS[id]||[]).map(k=>TOP[k].n).join(', ')||'nothing yet, it\'s at the top'}.</p>${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Parts: ${t.kp.map(k=>k.n).join(' · ')}${Object.keys(FLOW[id]).length?`. Passing it also credits: ${Object.entries(FLOW[id]).map(([e,w])=>`${TOP[e].n} (${Math.round(w*100)}%)`).join(', ')}`:''}.</p><div class="row"><button class="btn ghost" data-a="prev" data-id="${id}">Preview lesson</button>${frontier(id)&&!quizDue()?`<button class="btn go" data-a="learnit" data-id="${id}">Learn it now</button>`:''}${L1&&!quizDue()?`<button class="btn ghost" data-a="revit" data-id="${id}">Review now</button>`:''}</div>${ext('node',id)}`}
 {const wr=$('#mapwrap'),pts=new Map;let start=null,moved=false,downNode=null,pinch=null;
   wr.addEventListener('pointerdown',e=>{if(e.target.closest('.maptools,.mappanel,.maplegend')||e.button>0)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){downNode=e.target.closest('g.n');moved=false;start={x:e.clientX,y:e.clientY}}else{const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)};moved=true}});
   wr.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!CAM)return;const p=pts.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
