@@ -116,7 +116,10 @@ function lgVocab(spec){if(!spec||!spec.length)return;if(!STR.V)STR.V='Vocabulary
   const others=(m,pool,bad=[])=>{const o=shuf([...new Set(pool)].filter(x=>x!==m&&!bad.includes(x)));return o.length>=3?o.slice(0,3):[...o,...shuf(allM.filter(x=>x!==m&&!o.includes(x)&&!bad.includes(x)))].slice(0,3)};
   // the cold first ask takes its wrong options from the whole course, so the last words of a lesson can't be got by elimination;
   // a meaning that shares a word with the right one is left out, as it could be right too
-  const tk=m=>(m.toLowerCase().match(/[a-z']{2,}/g)||[]),far=m=>{const a=new Set(tk(m)),p=allM.filter(x=>!tk(x).some(w=>a.has(w)));return p.length>=3?shuf(p).slice(0,3):others(m,allM)};
+  const SMALL=new Set('to the an of in on at by for from with and or as is are am was were be not it he she they we you will'.split(' ')),tk=m=>(m.toLowerCase().match(/[a-z']{2,}/g)||[]).filter(w=>!SMALL.has(w));
+  // same kind of meaning (verb against verbs, name against names), so the grammar of the options gives nothing away
+  const kind=m=>/\((a |man's |woman's |place |city)?name\)/.test(m)?'name':/^to /.test(m)?'verb':/^\(/.test(m)?'form':/^(I|he|she|they|we|you|it)\b/.test(m)?'person':/^(of|after|before|in|on|at|from|for|with|by|than)\b/.test(m)?'prep':/ing\b/.test(m)?'ing':'other';
+  const far=m=>{const a=new Set(tk(m)),ok=allM.filter(x=>x!==m&&!tk(x).some(w=>a.has(w))),p=ok.filter(x=>kind(x)===kind(m));const o=shuf(p).slice(0,3);return o.length===3?o:ok.length>=3?[...o,...shuf(ok.filter(x=>!o.includes(x)))].slice(0,3):others(m,allM)};
   for(const v of spec){const y=ix(v.f);if(y<0)continue;const Y=T[y];
     if(v.need){for(const id of v.need)if(!Y.pre.includes(id)){Y.pre.push(id);Y.enc=Object.assign({},Y.enc,{[id]:.3})}continue}
     const W=v.w,M=W.map(r=>r[1]),S=W.map(r=>r[0]);
@@ -1437,7 +1440,9 @@ function rdThreshold(R,sc,lv){const m=rdDayStats(R),ms=[];
   const f=R.set?.fluent||1;return ms.length>=10?Math.round(rdMedian(ms.slice(0,60))*f):Math.round(RD_TARGET[lv]*f)}
 
 // grade one answer: updates the item's due time, gap and fluent run. Returns 'fluent' | 'slow' | 'wrong'.
-function rdGrade(it,{ok,ms,out,thr,t}){let g=!ok?'wrong':(!out&&ms<thr)?'fluent':'slow';
+// a right answer whose time can't be trusted (page hidden, or over RD_MAX_MS) keeps its gap and fluent run: it neither earns nor loses anything
+function rdGrade(it,{ok,ms,out,thr,t}){if(ok&&out){it.i=Math.max(it.i||0,RD_GAP.slow);it.d=t+it.i;return 'slow'}
+  let g=!ok?'wrong':(!out&&ms<thr)?'fluent':'slow';
   if(g==='wrong'){it.i=RD_GAP.wrong;it.f=0}
   else if(g==='slow'){it.i=Math.max(it.i||0,RD_GAP.slow);if(it.i>=RD_DAYMS)it.i=Math.max(RD_GAP.slow,Math.round(it.i/2));it.f=0}
   else{it.i=it.i>=RD_GAP.first?Math.min(RD_GAP.max,Math.round(it.i*RD_GAP.grow)):RD_GAP.first;it.f=(it.f||0)+1}
