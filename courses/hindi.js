@@ -114,15 +114,18 @@ const lgRomTypeQ=w=>txt(`Type in ${LG.name}: ${rm(LG.rom(w))}`,w,[`${rm(LG.rom(w
 // is taught first in a "Words:" lesson (strand V) that the lesson needs. Spec: {id,f,n,pre,w:[[word,meaning]…]} or {f,need:[ids]}.
 function lgVocab(spec){if(!spec||!spec.length)return;if(!STR.V)STR.V='Vocabulary';const ix=id=>T.findIndex(t=>t.id===id),allM=[...new Set(spec.flatMap(v=>(v.w||[]).map(r=>r[1])))];
   const others=(m,pool,bad=[])=>{const o=shuf([...new Set(pool)].filter(x=>x!==m&&!bad.includes(x)));return o.length>=3?o.slice(0,3):[...o,...shuf(allM.filter(x=>x!==m&&!o.includes(x)&&!bad.includes(x)))].slice(0,3)};
+  // the cold first ask takes its wrong options from the whole course, so the last words of a lesson can't be got by elimination;
+  // a meaning that shares a word with the right one is left out, as it could be right too
+  const tk=m=>(m.toLowerCase().match(/[a-z']{2,}/g)||[]),far=m=>{const a=new Set(tk(m)),p=allM.filter(x=>!tk(x).some(w=>a.has(w)));return p.length>=3?shuf(p).slice(0,3):others(m,allM)};
   for(const v of spec){const y=ix(v.f);if(y<0)continue;const Y=T[y];
     if(v.need){for(const id of v.need)if(!Y.pre.includes(id)){Y.pre.push(id);Y.enc=Object.assign({},Y.enc,{[id]:.3})}continue}
     const W=v.w,M=W.map(r=>r[1]),S=W.map(r=>r[0]);
     const table=`<table class="vtab"><tbody>${W.map(([w,m])=>`<tr><td>${LG.sc(w)}</td><td>${rm(LG.rom(w))}</td><td>${m}</td></tr>`).join('')}</tbody></table>`;
-    const g1=x=>mcq(sayQ(x[0],`${LG.sc(x[0])}: what does it mean?`),x[1],others(x[1],M),[`${LG.sc(x[0])} (${rm(LG.rom(x[0]))}) = ${x[1]}.`]),
+    const g1=(x,n)=>mcq(sayQ(x[0],`${LG.sc(x[0])}: what does it mean?`),x[1],n===0?far(x[1]):others(x[1],M),[`${LG.sc(x[0])} (${rm(LG.rom(x[0]))}) = ${x[1]}.`]),
       g2=x=>mcq(`Which is <b>${x[1]}</b>?`,LG.sc(x[0]),others(x[0],S,W.filter(r=>r[1]===x[1]).map(r=>r[0])).map(w=>LG.sc(w)),[`${x[1]} = ${LG.sc(x[0])} (${rm(LG.rom(x[0]))}).`]);
-    const kp=[{n:'Word → meaning',t:`New words for <b>${Y.n}</b>. Learn these first: the lesson uses them. Tap a word to hear it.${table}`,noEx:1,items:W,cover:2,gi:g1,g:()=>g1(pick(W))},
-      {n:'Meaning → word',t:`Now the other way: pick the ${LG.name} for the meaning.${table}`,noEx:1,items:W,cover:1,gi:g2,g:()=>g2(pick(W))}];
-    T.splice(y,0,{id:v.id,s:'V',n:v.n,pre:v.pre.slice(),enc:{},vocab:1,chk:'You know every word in the table, both ways.',kp})}}
+    const kp=[{n:'Word → meaning',t:`New words for <b>${Y.n}</b>. Learn these first: the lesson uses them. Tap a word to hear it.${table}`,noEx:1,list:table,items:W,cover:2,gi:g1,g:()=>g1(pick(W))},
+      {n:'Meaning → word',t:`Now the other way: pick the ${LG.name} for the meaning.${table}`,noEx:1,list:table,items:W,cover:1,gi:g2,g:()=>g2(pick(W))}];
+    T.splice(y,0,{id:v.id,s:'V',n:v.n,pre:v.pre.slice(),enc:{},vocab:1,fo:v.f,chk:'You know every word in the list, both ways.',kp})}}
 globalThis.EXT=Object.assign(globalThis.EXT||{},{teach:lgTeachWords,fb:lgFbSay});
 
 // ---------- helpers (prefixed hn/HN to stay clear of engine names) ----------
@@ -874,7 +877,8 @@ const LIVE_MODEL='gemini-4-live';        // native-audio Live model (free tier o
 const TEXT_MODEL='gemini-3.8-flash';     // text model that marks each spoken line (free tier on 20 Dec 2026)
 const API='https://generativelanguage.googleapis.com';
 const LIVE_URL='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-const GOAL_S=15*60;
+const GOAL_S=5*60;             // our choice: short, focused talks after a lesson
+const SLIPS=2,FIX_N=2;          // slips on one lesson before its review is brought forward (one could be a mishearing); most reviews per talk
 const KEYK='vx-gemini',BADK='vx-sr-bad';
 const dev=k=>{try{return localStorage.getItem('vx-dev-'+k)}catch(e){return null}};  // test hooks: vx-dev-live, vx-dev-api, vx-dev-mic
 const SPEAK=LG.speak||{s2:0,s3:3000,s4:0,s5:0},AFTER=LG.talkAfter||'s3',LOCALE=LG.bcp||'gu-IN',LNAME=LG.name;
@@ -960,7 +964,7 @@ const unlocked=()=>typeof learned==='function'&&TOP[AFTER]&&T.filter(t=>t.id===A
 const canTalk=()=>!!(window.WebSocket&&window.AudioContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.AudioWorkletNode);
 EXT.phubCount=(prev=>(k,...a)=>k==='speak'&&canTalk()&&TOP[AFTER]?1+(+(prev?prev(k,...a):0)||0):prev?prev(k,...a):'')(EXT.phubCount);
 EXT.phub=(prev=>(k,...a)=>{const p=prev?prev(k,...a)||'':'';if(k!=='speak'||!canTalk()||!TOP[AFTER])return p;const ok=unlocked(),n=(S.talk||[]).length;
-  return p+`<button class="task" data-vxt="1"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">🗣</span>Talk</span><span class="tx">${ok?(n?n+' session'+(n>1?'s':''):'new'):(kcfg().key?'locked · key saved':'locked · set up key')}</span></span><span class="tname">${ok?`A spoken conversation in ${LNAME}, pitched at what you've mastered. Aim for 15 minutes without English.`:`Unlocks when you master ${TOP[AFTER].n}. ${kcfg().key?'Your Gemini key is saved on this device.':'You can set up your Gemini key now, so it is ready.'}`}</span></button>`})(EXT.phub);
+  return p+`<button class="task" data-vxt="1"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">🗣</span>Talk</span><span class="tx">${ok?(n?n+' session'+(n>1?'s':''):'new'):(kcfg().key?'locked · key saved':'locked · set up key')}</span></span><span class="tname">${ok?`A spoken conversation in ${LNAME}, pitched at what you've mastered. About 5 minutes, using your latest lessons.`:`Unlocks when you master ${TOP[AFTER].n}. ${kcfg().key?'Your Gemini key is saved on this device.':'You can set up your Gemini key now, so it is ready.'}`}</span></button>`})(EXT.phub);
 EXT.node=(prev=>(id,...a)=>{const p=prev?prev(id,...a)||'':'';if(!canTalk()||!TOP[id]||TOP[id].s!=='S'||!unlocked())return p;return p+`<div class="row" style="margin-top:6px"><button class="btn" data-vxt="1">🗣 Talk practice</button></div>`})(EXT.node);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-vxt]');if(!b)return;e.preventDefault();e.stopPropagation();talkOpen()},true);
 
@@ -1010,6 +1014,14 @@ function known(){const core=[],words=new Map;
   for(const t of T){if(!learned(t.id))continue;if(t.s==='C'){const nm=t.n.replace(/^C\d+\w?\s*/,''),ps=t.kp.map(k=>k.n).filter(k=>!nm.includes(k));core.push(ps.length?`${nm} (${ps.join('; ')})`:nm)}
     for(const k of t.kp){if(typeof k.g!=='function')continue;const its=k.items||k.g.items;if(its)for(const it of its)for(const w of lgRuns(JSON.stringify(it)))for(const x of w.split(/\s+/))if(LG.re.test(x))words.set(x,(words.get(x)||0)+1);for(let i=0;i<25;i++){try{const q=k.g();for(const w of lgRuns([q.q,q.show,...(q.ch||[])].join(' ')))for(const x of w.split(/\s+/))if(LG.re.test(x))words.set(x,(words.get(x)||0)+1)}catch(e){}}}}
   return {core,words}}
+// what this talk should practise: the grammar lesson finished last, and the words of the last word lessons
+function focus(){const ids=[],seen=new Set;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.k==='lesson'&&!seen.has(l.id)&&TOP[l.id]&&learned(l.id)){seen.add(l.id);ids.push(l.id)}}
+  const C=ids.filter(id=>TOP[id].s==='C').slice(0,2),V=ids.filter(id=>TOP[id].vocab).slice(0,3),words=[];
+  for(const id of V)for(const [w,m] of kpItems(TOP[id].kp[0])||[])if(words.length<14)words.push([w,m]);return {C,words}}
+const gramList=()=>T.filter(t=>t.s==='C'&&learned(t.id));
+const ruleName=t=>`${t.n.replace(/^C\d+\w?\s*/,'')} (${t.kp.map(k=>k.n).join('; ')})`;
+function focusText(){const {C,words}=focus();if(!C.length&&!words.length)return '';
+  return `FOCUS OF THIS TALK (the learner has just learned this, so it matters more than covering the topic)\n${C.length?`- Grammar: ${C.map(id=>ruleName(TOP[id])).join('; ')}. Ask questions whose natural answer needs it, at least five times, each in a different everyday situation.\n`:''}${words.length?`- Words: ${words.map(([w,m])=>`${w} (${vplain(m)})`).join(', ')}. Work them into your questions, and ask things the learner would answer with them.\n`:''}- Keep it natural: never announce the focus or turn it into a drill.\n`}
 function sysPrompt(topic){const {core,words}=known(),tp=TOPICS.find(t=>t[0]===topic)||TOPICS[0],role=['elder','intro','phone'].includes(topic);
   const sample=[...words.keys()].sort(()=>Math.random()-.5).slice(0,160);
   return `You are a warm, patient ${LNAME} conversation partner for an adult learner whose first language is English. The whole conversation is spoken.${gtxt()}
@@ -1021,7 +1033,7 @@ LANGUAGE RULES
 - Use mostly the grammar and words listed below. Bring in at most one new word every few turns, and make its meaning clear from context or a quick ${LNAME} paraphrase.
 - Never lecture, never explain grammar and never correct mistakes out loud; just keep the conversation going naturally (you may model the right form in your reply).
 - Keep your turns short so the learner talks more than you do.
-CONVENTIONS THIS COURSE TEACHES (follow them)
+${focusText()}CONVENTIONS THIS COURSE TEACHES (follow them)
 ${vplain(MOD.planBottom||'').slice(0,1600)}
 GRAMMAR THE LEARNER HAS MASTERED
 ${core.length?core.map(x=>'- '+x).join('\n'):'- Only the basics: greetings, "to be", simple present.'}
@@ -1086,17 +1098,18 @@ function onMsg(s,j){
 function closeMe(s){const me=s.me;s.me=null;me.text=me.text.trim();if(!me.text)return;const prev=[...s.lines].reverse().find(l=>l.who==='ai'&&l!==s.ai);
   const L=me.text.replace(/\s/g,''),sc=[...L].filter(ch=>LG.re.test(ch)).length;me.gu=sc/Math.max(1,[...L].filter(ch=>/\p{L}/u.test(ch)).length)>=.6;
   const m={line:me.text,gu:me.gu,state:'…'};s.marks.push(m);marks();s.qq=s.qq.then(()=>mark(s,m,prev&&prev.text)).catch(()=>{})}
-async function mark(s,m,ctx){const c=kcfg(),body={contents:[{role:'user',parts:[{text:
+async function mark(s,m,ctx){const c=kcfg(),GL=gramList(),body={contents:[{role:'user',parts:[{text:
 `You check one spoken line from a learner of ${LNAME} (first language English). It is an automatic speech transcript, so ignore spelling, punctuation and transcription noise; only flag real grammar or word-choice errors. Do not rewrite style or make it sound fancier.
 ${ctx?`The conversation partner had just said: "${ctx}"\n`:''}Learner's line: "${m.line}"${gtxt()}
 Course conventions: ${vplain(MOD.planBottom||'').slice(0,700)}
-Reply as JSON: ok (true if no real error), corrected (the line with only the errors fixed; same as the line if ok; if the line was in English, the natural ${LNAME} for it), note (one short English line naming the error, empty if ok), errs (short error-type tags such as "verb agreement", "gender", "postposition", "past-tense subject form", "word order", "vocabulary", "English used"), lang ("${LG.bcp?LG.bcp.slice(0,2):'gu'}", "en" or "mixed").`}]}],
-  generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{ok:{type:'BOOLEAN'},corrected:{type:'STRING'},note:{type:'STRING'},errs:{type:'ARRAY',items:{type:'STRING'}},lang:{type:'STRING'}},required:['ok','corrected','note']}}};
+Reply as JSON: ok (true if no real error), corrected (the line with only the errors fixed; same as the line if ok; if the line was in English, the natural ${LNAME} for it), note (one short English line naming the error, empty if ok), errs (short error-type tags such as "verb agreement", "gender", "postposition", "past-tense subject form", "word order", "vocabulary", "English used"), lang ("${LG.bcp?LG.bcp.slice(0,2):'gu'}", "en" or "mixed"), lesson (the id of the one lesson below whose rule the line breaks; "none" if it is ok, in English, a word choice, a possible mishearing, or no lesson fits).
+Lessons: ${GL.map(t=>`${t.id} = ${ruleName(t)}`).join(' | ')||'(none)'}`}]}],
+  generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{ok:{type:'BOOLEAN'},corrected:{type:'STRING'},note:{type:'STRING'},errs:{type:'ARRAY',items:{type:'STRING'}},lang:{type:'STRING'},lesson:{type:'STRING',enum:['none',...GL.map(t=>t.id)]}},required:['ok','corrected','note']}}};
   for(let k=0;k<2;k++){try{const r=await fetch(`${dev('api')||API}/v1beta/models/${c.text||TEXT_MODEL}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:JSON.stringify(body)});
       if(r.status===429){m.state='waiting (rate limit)';marks();await new Promise(x=>setTimeout(x,12000));continue}
       if(!r.ok){m.state='not marked ('+r.status+')';marks();return}
       const j=await r.json(),t=j.candidates&&j.candidates[0]&&j.candidates[0].content.parts.map(p=>p.text||'').join('');const o=JSON.parse(t);
-      Object.assign(m,{ok:!!o.ok,corrected:o.corrected||'',note:o.note||'',errs:o.errs||[],state:'done'});if(o.lang)m.gu=m.gu&&o.lang!=='en';marks();return}
+      Object.assign(m,{ok:!!o.ok,corrected:o.corrected||'',note:o.note||'',errs:o.errs||[],lesson:!o.ok&&o.lang!=='en'&&GL.some(t=>t.id===o.lesson)?o.lesson:'',state:'done'});if(o.lang)m.gu=m.gu&&o.lang!=='en';marks();return}
     catch(e){m.state='not marked';marks();return}}
   m.state='not marked (rate limit)';marks()}
 // show the corrected line with changed words highlighted
@@ -1110,17 +1123,20 @@ async function talkEnd(why,detail=''){const s=SES;if(!s||!s.live)return;s.live=f
   const words=[...s.wordsMet.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(x=>x[0]);
   const rec={t:s.t,topic:(TOPICS.find(t=>t[0]===s.topic)||[0,s.topic])[1],min:Math.round(s.secs/6)/10,spoke:Math.round(s.spokeMs/6000)/10,turns,guPct:turns?Math.round(100*gu/turns):0,
     errs,words,fixes:s.marks.filter(m=>m.state==='done'&&!m.ok).slice(-12).map(m=>({said:m.line,fix:m.corrected,note:m.note}))};
-  if(s.secs>=20){S.talk=S.talk||[];S.talk.push(rec);if(S.talk.length>60)S.talk.splice(0,S.talk.length-60);save()}
+  // repeated slips on a mastered lesson bring its review forward. A talk never fails or un-learns anything itself.
+  const slip={};for(const m of s.marks)if(m.lesson)slip[m.lesson]=(slip[m.lesson]||0)+1;
+  if(s.secs>=20){rec.rev=Object.keys(slip).filter(id=>slip[id]>=SLIPS&&learned(id)).sort((a,b)=>slip[b]-slip[a]).slice(0,FIX_N);for(const id of rec.rev)if(!S.remed.includes(id))S.remed.push(id);
+    S.talk=S.talk||[];S.talk.push(rec);if(S.talk.length>60)S.talk.splice(0,S.talk.length-60);save()}
   SES=null;sumPanel(rec,why,detail,s.secs<20)}
 function sumPanel(r,why,detail,short){const d=dlg(),top=Object.entries(r.errs).sort((a,b)=>b[1]-a[1]).slice(0,4);
   detail=String(detail).trim().replace(/\.+$/,'');const msg={quota:`The free-tier limit was reached (${vesc(detail.trim())}). Try again later or tomorrow.`,key:`Google refused the key: ${vesc(detail.trim())}. Check it under <b>API key</b>.`,dropped:`The connection to Google dropped and didn't come back${detail.trim()?` (${vesc(detail.trim())})`:''}. What you said up to then is saved below.`}[why]||'';
   d.innerHTML=`<div class="vxtop"><h3>Session summary</h3><button class="btn ghost" data-vk="close">Close</button></div>${msg?`<div class="fb no vxmsg">${msg}</div>`:''}
-  <table class="vxsum"><tr><td>Time</td><td><b>${r.min} min</b>${r.min*60>=GOAL_S?' 🎉 15-minute goal reached':` of the 15-minute goal`}</td></tr><tr><td>You spoke</td><td>${r.spoke} min</td></tr><tr><td>Your turns in ${LNAME}</td><td>${r.guPct}% of ${r.turns}</td></tr>
+  <table class="vxsum"><tr><td>Time</td><td><b>${r.min} min</b>${r.min*60>=GOAL_S?' 🎉 5-minute goal reached':` of the 5-minute goal`}</td></tr><tr><td>You spoke</td><td>${r.spoke} min</td></tr><tr><td>Your turns in ${LNAME}</td><td>${r.guPct}% of ${r.turns}</td></tr>
   <tr><td>Most common slips</td><td>${top.length?top.map(([e,n])=>`${vesc(e)} (${n})`).join(', '):'none marked'}</td></tr><tr><td>New words you met</td><td lang="${LOCALE}">${r.words.length?r.words.map(vesc).join(', '):'none'}</td></tr></table>
   ${r.fixes.length?`<h4>Lines to fix</h4>${r.fixes.map(f=>`<div class="vxc"><div class="note">${vesc(f.said)}</div><div lang="${LOCALE}">${diffHTML(f.said,f.fix)}</div><div class="note">${vesc(f.note)}</div></div>`).join('')}`:''}
-  <p class="note">${short?'Under 20 seconds, so this session was not saved.':'Saved to your progress (it syncs with your other devices).'}</p><div class="row"><button class="btn go" data-vk="home">Talk again</button></div>`}
+  ${r.rev&&r.rev.length?`<p><b>Review coming up:</b> ${r.rev.map(id=>vesc(TOP[id].n)).join(', ')}</p>`:''}<p class="note">${short?'Under 20 seconds, so this session was not saved.':'Saved to your progress (it syncs with your other devices).'}</p><div class="row"><button class="btn go" data-vk="home">Talk again</button></div>`}
 function sessPanel(){const d=dlg(),s=SES;
-  d.innerHTML=`<div class="vxtop"><h3>🗣 ${vesc((TOPICS.find(t=>t[0]===s.topic)||[])[1]||'Talk')}</h3><span class="vxclock" id="vxclk">0:00 / 15:00</span></div>
+  d.innerHTML=`<div class="vxtop"><h3>🗣 ${vesc((TOPICS.find(t=>t[0]===s.topic)||[])[1]||'Talk')}</h3><span class="vxclock" id="vxclk">0:00 / 5:00</span></div>
   <div class="note vxmsg" id="vxst" role="status">Starting…</div>
   <div class="vxgrid"><div class="vxpane" id="vxlines" aria-live="polite"></div><div class="vxpane" id="vxmarks"><p class="note">Corrections for each of your turns appear here.</p></div></div>
   <div class="vxbar"><button class="btn go vxptt" id="vxptt" data-vk="ptt">Hold to talk</button><label class="row" style="gap:6px"><input type="checkbox" id="vxfree" checked> Hands-free</label>
@@ -1129,7 +1145,7 @@ function sessPanel(){const d=dlg(),s=SES;
   b.addEventListener('pointerdown',dn);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',up);b.addEventListener('pointercancel',up);
   d.querySelector('#vxfree').addEventListener('change',e=>{if(!SES)return;SES.free=e.target.checked;status(SES.free?'Listening: just talk.':'Hold the button to speak.')});b.disabled=true;b.title='Turn off hands-free to use this'}
 function status(t){const e=document.getElementById('vxst');if(e)e.textContent=t;const b=document.getElementById('vxptt');if(b&&SES)b.disabled=SES.free}
-function clock(){const e=document.getElementById('vxclk');if(!e||!SES)return;const s=SES.secs,f=x=>`${Math.floor(x/60)}:${String(x%60).padStart(2,'0')}`;e.textContent=`${f(s)} / 15:00`;e.classList.toggle('goal',s>=GOAL_S)}
+function clock(){const e=document.getElementById('vxclk');if(!e||!SES)return;const s=SES.secs,f=x=>`${Math.floor(x/60)}:${String(x%60).padStart(2,'0')}`;e.textContent=`${f(s)} / 5:00`;e.classList.toggle('goal',s>=GOAL_S)}
 function lines(){const e=document.getElementById('vxlines');if(!e||!SES)return;const nearEnd=e.scrollHeight-e.scrollTop-e.clientHeight<60;
   e.innerHTML=SES.lines.filter(l=>l.text.trim()).map(l=>`<div class="vxl ${l.who}"><span class="who">${l.who==='me'?'You':LNAME+' partner'}</span><span lang="${LOCALE}">${vesc(l.text)}</span>${l.cut?' <span class="note">(interrupted)</span>':''}</div>`).join('');if(nearEnd)e.scrollTop=e.scrollHeight}
 function marks(){const e=document.getElementById('vxmarks');if(!e||!SES)return;
@@ -1145,7 +1161,7 @@ function talkClick(e){const t=e.target.closest('[data-vk],[data-vtopic],[data-vg
   if(k==='testkey'){testKey(kcfg().key);return}
   if(k==='delkey'){localStorage.removeItem(KEYK);keyPanel('Removed from this device.');return}}
 // test hooks (used by the local mock server): VXT.say() plays the fake mic clip once
-globalThis.VXT={get s(){return SES},say(){const s=SES;if(!s||!s.fakeBuf)return false;const n=s.ac.createBufferSource();n.buffer=s.fakeBuf;n.connect(s.fakeGain);n.start();return true},sysPrompt,known};
+globalThis.VXT={get s(){return SES},say(){const s=SES;if(!s||!s.fakeBuf)return false;const n=s.ac.createBufferSource();n.buffer=s.fakeBuf;n.connect(s.fakeGain);n.start();return true},sysPrompt,known,focus};
 })();
 
 // read/scripts.js: the script layer of the reading-speed trainer (Practice hub → Reading → Reading speed).
