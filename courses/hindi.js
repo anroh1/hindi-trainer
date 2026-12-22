@@ -131,16 +131,34 @@ function lgVocab(spec){if(!spec||!spec.length)return;if(!STR.V)STR.V='Vocabulary
     T.splice(y,0,{id:v.id,s:'V',n:v.n,pre:v.pre.slice(),enc:{},vocab:1,fo:v.f,chk:'You know every word in the list, both ways.',kp})}}
 globalThis.EXT=Object.assign(globalThis.EXT||{},{teach:lgTeachWords,fb:lgFbSay});
 
+// ---------- produced grammar answers (22 Dec 2026) ----------
+// Turns a grammar multiple-choice question into one you answer yourself: the words that differ between the options become the gap.
+// Returns null (stay with multiple choice) when the answer isn't in the script, when more than 3 words would be needed, when the question
+// only makes sense with options on show, or when a wrong option would pass as right once typing slips are forgiven.
+const lgProdTopic=id=>!!TOP[id]&&(LG.prod||['C']).includes(TOP[id].s);
+function lgProd(q){if(!q||q.kind!=='mcq'||q.noProd||/of these|gsay/i.test(q.q))return null;const P=x=>lgPlain(x).replace(/\s+/g,' ').trim(),A=P(q.ch[q.ans]);if(!LG.re.test(A)||/[a-z]/i.test(A))return null;
+  const a=A.split(' '),W=q.ch.filter((_,j)=>j!==q.ans).map(x=>P(x).split(' ')),same=W.filter(w=>w.length===a.length),st=x=>x.replace(/[?!.,।]/g,'');let gap;
+  if(same.length)gap=a.map((x,i)=>same.some(w=>st(w[i])!==st(x)));
+  else{let i=0,j=0;while(i<a.length&&W.every(w=>w[i]===a[i]))i++;while(j<a.length-i&&W.every(w=>w[w.length-1-j]===a[a.length-1-j]))j++;gap=a.map((_,k)=>k>=i&&k<a.length-j)}
+  const n=gap.filter(Boolean).length,run=gap.lastIndexOf(true)-gap.indexOf(true)+1;if(!n||n>3||(run>n&&n>2))return null;
+  if(q.bank&&(run>n||(n===a.length&&n>1)))return null;  // a whole free sentence can be said more than one right way
+  const cut=w=>w.length===a.length?w.filter((_,i)=>gap[i]).join(' '):w.join(' '),ans=a.filter((_,i)=>gap[i]).map(st).join(' '),alts=[ans,...ans.split(' ').flatMap((w,i,L)=>(LG.alts&&LG.alts[w]||[]).map(v=>L.map((x,j)=>j===i?v:x).join(' ')))],whole=n<a.length;
+  const nats=[...alts,...(whole?[A]:[])].map(prodNat),rom=LG.rom(ans),res=[...alts.map(x=>LG.rom(x)),...(whole?[LG.rom(A)]:[])].map(prodRe),t={prod:1,kind:'txt',nats,res};
+  for(const w of W)for(const v of [cut(w),w.join(' ')])if(prodOk(t,v)||prodOk(t,LG.rom(v)))return null;
+  t.sk=alts.map(x=>prodSk(LG.rom(x)));if(W.some(w=>[cut(w),w.join(' ')].some(v=>prodOk(t,LG.rom(v)))))delete t.sk;
+  const line=whole?`<div class="gapline">${LG.sc(a.map((x,i)=>gap[i]?'___':x).join(' ').replace(/___( ___)+/g,'___'))}</div>`:'';
+  return {...t,q:q.q.replace(/\s*[—–:-]\s*which is right\?/i,'')+line,ans,rom,full:A,show:`${LG.sc(ans)} (${rm(rom)})`,steps:q.steps,viz:q.viz,ph:'type or say it'}}
+
 // ---------- helpers (prefixed hn/HN to stay clear of engine names) ----------
 const hd=s=>`<span class="hd" lang="hi">${s}</span>`;
 const rm=s=>`<i class="rom">${s}</i>`;
 const hnCap=s=>s[0].toUpperCase()+s.slice(1);
 const hnQ=lgQ;
 // the shared language layer (engine/lang.js) reads this; getters so the word lists can be defined further down
-const LG={bcp:'hi-IN',form:['r1','r1b','r1c','r1d','r1e','r1f','r2','r2b','r2c','r2d','r2e','w1','l1','s1','w3'],get gloss(){return typeof HN_GLOSS==='undefined'?'':HN_GLOSS},speak:{s2:0,s3:3000,s4:0,s5:0},talkAfter:'s3',get all(){return hnAllAudio},get gender(){return hnGender},name:'Hindi',re:/[\u0900-\u097F]/,get file(){return hnFile},get audio(){return HN_AUDIO},sc:s=>hd(s),get rom1(){return hnRom1},get rom(){return hnRom},get mut(){return hnMut},digit0:0x966,digitName:'Devanagari digits',
+const LG={mix:{c3b:'gender',c3c:'gender'},alts:{'वह':['वो'],'वे':['वो'],'यह':['ये'],'पर':['पे'],'क्योंकि':['चूँकि']},bcp:'hi-IN',form:['r1','r1b','r1c','r1d','r1e','r1f','r2','r2b','r2c','r2d','r2e','w1','l1','s1','w3'],get gloss(){return typeof HN_GLOSS==='undefined'?'':HN_GLOSS},speak:{s2:0,s3:3000,s4:0,s5:0},talkAfter:'s3',get all(){return hnAllAudio},get gender(){return hnGender},name:'Hindi',re:/[\u0900-\u097F]/,get file(){return hnFile},get audio(){return HN_AUDIO},sc:s=>hd(s),get rom1(){return hnRom1},get rom(){return hnRom},get mut(){return hnMut},digit0:0x966,digitName:'Devanagari digits',
   get typeLetters(){return [...L_C1,...L_C2.slice(0,13),...L_VOW]},get typeWords(){return HN_TYPE},get meanWords(){return HV},get hearWords(){return HV},get dictWords(){return HN_DICT_W}};
 // a bank of [question, correct, [wrong…], explanation]
-const hnBank=(items,pre='')=>{const gi=it=>mcq(pre+it[0],it[1],[...new Set(it[2])].filter(x=>x!==it[1]),[it[3]]),g=()=>gi(pick(items));g.items=items;g.gi=gi;g.cover=1;return g};
+const hnBank=(items,pre='')=>{const gi=it=>mcq(pre+it[0],it[1],[...new Set(it[2])].filter(x=>x!==it[1]),[it[3]],{bank:1}),g=()=>gi(pick(items));g.items=items;g.gi=gi;g.cover=1;return g};
 const HN_VO={f:'hi-IN-SwaraNeural',m:'hi-IN-MadhurNeural'};
 // Grammatical gender of a clip's text, for lgVoice. Masculine: था/थे, रहा/रहे, गया/गए, आया, सकता/सकते, futures in -गा/-गे
 // (जाऊँगा, लिखेगा, मिलेंगे), and -ता/-ते before an auxiliary or at the end (जाता हूँ, नहीं खेलते). Feminine: the same with थी/थीं,
@@ -881,7 +899,7 @@ const TEXT_MODEL='gemini-3.8-flash';     // text model that marks each spoken li
 const API='https://generativelanguage.googleapis.com';
 const LIVE_URL='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const GOAL_S=5*60;             // our choice: short, focused talks after a lesson
-const SLIPS=2,FIX_N=2;          // slips on one lesson before its review is brought forward (one could be a mishearing); most reviews per talk
+const SLIPS=2,WORDS_N=500,AGAIN_N=8,FIX_N=2;          // slips on one lesson before its review is brought forward (one could be a mishearing); most reviews per talk
 const KEYK='vx-gemini',BADK='vx-sr-bad';
 const dev=k=>{try{return localStorage.getItem('vx-dev-'+k)}catch(e){return null}};  // test hooks: vx-dev-live, vx-dev-api, vx-dev-mic
 const SPEAK=LG.speak||{s2:0,s3:3000,s4:0,s5:0},AFTER=LG.talkAfter||'s3',LOCALE=LG.bcp||'gu-IN',LNAME=LG.name;
@@ -924,7 +942,12 @@ globalThis.VX={match:vxMatch,norm,edit};
 function curQ(){if(typeof cur==='undefined'||!cur||cur.ph==='teach'||cur.fb)return null;const it=cur.items&&cur.items[cur.i];
   const q=cur.q||(cur.qs&&cur.qs[cur.i])||(it&&it.q);const id=(it&&it.id)||(cur.kps&&cur.kps[cur.i%cur.kps.length]&&cur.kps[cur.i%cur.kps.length].id)||cur.id;return q&&typeof q==='object'?{q,id}:null}
 function speakTarget(q){if(q.kind!=='mcq')return null;const t=vplain(q.ch[q.ans]);return LG.re.test(t)?t:null}
-function vxInject(){if(!getSR()||srBad())return;const c=curQ();if(!c)return;const {q,id}=c,top=String(id||'').split('_')[0];if(!(top in SPEAK))return;const tg=speakTarget(q);if(!tg)return;
+// a produced answer: the mic writes what it heard into the box, and you check it before sending, so a mishearing costs nothing
+function vxProd(){const i=document.querySelector('#run .stp.now #in0, #run #in0');if(!i||i.readOnly||document.querySelector('[data-vxp]'))return;i.insertAdjacentHTML('afterend',' <button class="btn" type="button" data-vxp="1" aria-label="Say it">🎤</button>')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vxp]');if(!b)return;e.preventDefault();if(VXR){try{VXR.stop()}catch(_){}return}const i=document.getElementById('in0'),r=new (getSR())();VXR=r;r.lang=LOCALE;r.interimResults=true;b.classList.add('on');
+  const end=()=>{VXR=null;b.classList.remove('on')};r.onresult=ev=>{i.value=[...ev.results].map(x=>x[0].transcript).join(' ').trim()};r.onend=end;r.onerror=ev=>{end();if(ev.error==='not-allowed')i.placeholder='microphone blocked: type it';if(ev.error==='language-not-supported'||ev.error==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}b.remove()}};
+  setTimeout(()=>{if(VXR===r)try{r.stop()}catch(_){}},9000);try{r.start()}catch(_){end()}});
+function vxInject(){if(!getSR()||srBad())return;const c=curQ();if(!c)return;if(c.q.prod){vxProd();return}const {q,id}=c,top=String(id||'').split('_')[0];if(!(top in SPEAK))return;const tg=speakTarget(q);if(!tg)return;
   const now=document.querySelector('#run .stp.now')||document.querySelector('#run');const qel=now&&[...now.querySelectorAll('.q')].find(e=>!e.closest('.ex,.stp.past'));if(!qel)return;
   const opts=qel.parentElement.querySelector('.opts');if(!opts||opts.parentElement.querySelector('.vxa'))return;
   const lim=SPEAK[top]||0;q._vx={tg,lim,others:q.ch.filter((_,j)=>j!==q.ans).map(vplain)};
@@ -982,7 +1005,7 @@ function dlg(){let d=document.getElementById('vxdlg');if(!d){document.body.inser
 function talkOpen(){const d=dlg();if(!kcfg().key)return keyPanel();if(!d.open)d.showModal();homePanel()}
 function homePanel(msg=''){if(!unlocked())return keyPanel(kcfg().key?`✅ Key saved on this device. Talk opens here once you master ${TOP[AFTER].n}.`:'');const d=dlg(),past=(S.talk||[]).slice(-5).reverse();
   d.innerHTML=`<div class="vxtop"><h3>🗣 Talk in ${LNAME}</h3><div class="row"><button class="btn ghost" data-vk="key">API key</button><button class="btn ghost" data-vk="close">Close</button></div></div>${msg?`<div class="fb no vxmsg">${msg}</div>`:''}
-  <p class="note">A spoken conversation, pitched at the skills you've mastered. Speak only ${LNAME}; if you slip into English it will bring you back. Your mistakes are marked on the right after each turn, not said aloud.</p>
+  <p class="note">A spoken conversation, pitched at the skills you've mastered. Speak only ${LNAME}. After a slip you get a hint: say the line again, or show the answer.</p>
   <div class="vxtopics">${TOPICS.map(t=>`<button class="btn ${TK.topic===t[0]?'on':''}" data-vtopic="${t[0]}">${t[1]}</button>`).join('')}</div>
   <div class="row" style="align-items:center"><span class="note">I'm</span>${[['m','a man'],['f','a woman']].map(([v,l])=>`<button class="btn ${kcfg().g===v?'on':''}" data-vg="${v}">${l}</button>`).join('')}<span class="note">(${LNAME} verbs agree with the speaker)</span></div><div class="row" style="margin-top:10px"><button class="btn go" data-vk="start">Start talking</button></div>
   ${past.length?`<h4 style="margin-top:16px">Recent sessions</h4><table class="vxsum note">${past.map(s=>`<tr><td>${new Date(s.t).toLocaleDateString()}</td><td>${vesc(s.topic)}</td><td>${s.min} min (you spoke ${s.spoke} min)</td><td>${s.guPct}% in ${LNAME}</td></tr>`).join('')}</table>`:''}`}
@@ -1026,21 +1049,22 @@ const ruleName=t=>`${t.n.replace(/^C\d+\w?\s*/,'')} (${t.kp.map(k=>k.n).join('; 
 function focusText(){const {C,words}=focus();if(!C.length&&!words.length)return '';
   return `FOCUS OF THIS TALK (the learner has just learned this, so it matters more than covering the topic)\n${C.length?`- Grammar: ${C.map(id=>ruleName(TOP[id])).join('; ')}. Ask questions whose natural answer needs it, at least five times, each in a different everyday situation.\n`:''}${words.length?`- Words: ${words.map(([w,m])=>`${w} (${vplain(m)})`).join(', ')}. Work them into your questions, and ask things the learner would answer with them.\n`:''}- Keep it natural: never announce the focus or turn it into a drill.\n`}
 function sysPrompt(topic){const {core,words}=known(),tp=TOPICS.find(t=>t[0]===topic)||TOPICS[0],role=['elder','intro','phone'].includes(topic);
-  const sample=[...words.keys()].sort(()=>Math.random()-.5).slice(0,160);
+  const sample=[...words.entries()].sort((a,b)=>b[1]-a[1]).slice(0,WORDS_N).map(x=>x[0]),again=TK.again&&TK.again.topic===topic?TK.again:null;
   return `You are a warm, patient ${LNAME} conversation partner for an adult learner whose first language is English. The whole conversation is spoken.${gtxt()}
 ${role?`Role-play: ${tp[2]}`:`Topic: ${tp[1]} (${tp[2]}).`} You start: open with one short greeting and one easy question.
 LANGUAGE RULES
 - Speak only standard modern ${LNAME}, the everyday kind families use. Never speak English, even if the learner does.
 - If the learner switches to English, reply in ${LNAME}: give the ${LNAME} for what they meant in a few words, then gently invite them to say it in ${LNAME}.
 - Short sentences: about 4 to 9 words. One question at a time. Speak a little slower than normal.
-- Use mostly the grammar and words listed below. Bring in at most one new word every few turns, and make its meaning clear from context or a quick ${LNAME} paraphrase.
-- Never lecture, never explain grammar and never correct mistakes out loud; just keep the conversation going naturally (you may model the right form in your reply).
+- Stay inside the grammar and words listed below (any form of a listed word is fine, and so are names, places and numbers). If you need a word that isn't listed, say it another way with listed words. Never use two unlisted words in one turn, and at most three in the whole talk.
+- Never lecture, never explain grammar, and never say the corrected version of the learner's sentence: they get a hint on screen and try to fix it themselves. If they repeat their last sentence with a change, accept it in a word or two and carry on.
+- If you can't tell what they meant, ask them to say it again in a few simple words.
 - Keep your turns short so the learner talks more than you do.
-${focusText()}CONVENTIONS THIS COURSE TEACHES (follow them)
+${again?`SECOND GO: the learner has just had this same talk and wants to do it again, better. Ask these same questions in this order, with the same wording, then close warmly:\n${again.qs.map((q,i)=>`${i+1}. ${q}`).join('\n')}\n`:focusText()}CONVENTIONS THIS COURSE TEACHES (follow them)
 ${vplain(MOD.planBottom||'').slice(0,1600)}
 GRAMMAR THE LEARNER HAS MASTERED
 ${core.length?core.map(x=>'- '+x).join('\n'):'- Only the basics: greetings, "to be", simple present.'}
-WORDS THE LEARNER KNOWS (sample)
+WORDS THE LEARNER KNOWS
 ${sample.join(', ')||'(few so far: keep to very common words)'}`}
 
 // ---- audio: mic → 16 kHz PCM16 chunks (AudioWorklet), and 24 kHz playback ----
@@ -1070,7 +1094,7 @@ function hush(s){for(const n of s.srcs)try{n.stop()}catch(e){}s.srcs=[];s.nextT=
 async function talkStart(){const c=kcfg();if(!c.key||!unlocked())return homePanel();
   const s={topic:TK.topic,t:Date.now(),live:true,free:true,ptt:false,spokeMs:0,lines:[],marks:[],handle:null,retried:false,ready:false,secs:0,me:null,ai:null,qq:Promise.resolve(),wordsMet:new Map};
   SES=s;sessPanel();try{await audioUp(s)}catch(e){SES=null;return homePanel(`Couldn't start the microphone: ${vesc(e.message)}. Allow microphone access for this site and try again.`)}
-  s.sys=sysPrompt(s.topic);s.known=known().words;s.clock=setInterval(()=>{if(s.ready){s.secs++;clock()}},1000);connect(s)}
+  s.sys=sysPrompt(s.topic);s.again=!!(TK.again&&TK.again.topic===s.topic);s.known=known().words;s.clock=setInterval(()=>{if(s.ready){s.secs++;clock()}},1000);connect(s)}
 function connect(s,withLang=true){const c=kcfg();s.ready=false;status('Connecting…');
   const w=new WebSocket(`${dev('live')||LIVE_URL}?key=${encodeURIComponent(c.key)}`);s.ws=w;s.withLang=withLang;
   const setup={model:'models/'+(c.live||LIVE_MODEL),generationConfig:{responseModalities:['AUDIO'],...(withLang?{speechConfig:{languageCode:LOCALE}}:{})},
@@ -1100,19 +1124,23 @@ function onMsg(s,j){
 // a learner turn is over when the model starts answering: mark it (queued, one at a time, to stay inside free-tier rate limits)
 function closeMe(s){const me=s.me;s.me=null;me.text=me.text.trim();if(!me.text)return;const prev=[...s.lines].reverse().find(l=>l.who==='ai'&&l!==s.ai);
   const L=me.text.replace(/\s/g,''),sc=[...L].filter(ch=>LG.re.test(ch)).length;me.gu=sc/Math.max(1,[...L].filter(ch=>/\p{L}/u.test(ch)).length)>=.6;
+  for(const o of s.marks.slice(-3))if(!o.self&&fixedBy(o,me.text))o.self=1;
   const m={line:me.text,gu:me.gu,state:'…'};s.marks.push(m);marks();s.qq=s.qq.then(()=>mark(s,m,prev&&prev.text)).catch(()=>{})}
+// did a later line put the slip right? Every corrected word is in it, and most of the sentence
+function fixedBy(m,line){if(m.state!=='done'||m.ok||!m.corrected)return false;const w=t=>t.split(/\s+/).map(norm).filter(Boolean),A=w(m.line),C=w(m.corrected),L=w(line),ch=C.filter(x=>!A.includes(x));
+  return ch.length?ch.every(x=>L.includes(x))&&C.filter(x=>L.includes(x)).length>=C.length*.5:C.join(' ')===L.join(' ')}
 async function mark(s,m,ctx){const c=kcfg(),GL=gramList(),body={contents:[{role:'user',parts:[{text:
 `You check one spoken line from a learner of ${LNAME} (first language English). It is an automatic speech transcript, so ignore spelling, punctuation and transcription noise; only flag real grammar or word-choice errors. Do not rewrite style or make it sound fancier.
 ${ctx?`The conversation partner had just said: "${ctx}"\n`:''}Learner's line: "${m.line}"${gtxt()}
 Course conventions: ${vplain(MOD.planBottom||'').slice(0,700)}
-Reply as JSON: ok (true if no real error), corrected (the line with only the errors fixed; same as the line if ok; if the line was in English, the natural ${LNAME} for it), note (one short English line naming the error, empty if ok), errs (short error-type tags such as "verb agreement", "gender", "postposition", "past-tense subject form", "word order", "vocabulary", "English used"), lang ("${LG.bcp?LG.bcp.slice(0,2):'gu'}", "en" or "mixed"), lesson (the id of the one lesson below whose rule the line breaks; "none" if it is ok, in English, a word choice, a possible mishearing, or no lesson fits).
+Reply as JSON: ok (true if no real error), corrected (the line with only the errors fixed; same as the line if ok; if the line was in English, the natural ${LNAME} for it), note (one short English line naming the error, empty if ok), hint (a short English clue to where the slip is and what to think about, without giving the right form; empty if ok), mishear (true if the wrong word sounds close enough to the right one that the transcript, not the learner, may be wrong), errs (short error-type tags such as "verb agreement", "gender", "postposition", "past-tense subject form", "word order", "vocabulary", "English used"), lang ("${LG.bcp?LG.bcp.slice(0,2):'gu'}", "en" or "mixed"), lesson (the id of the one lesson below whose rule the line breaks; "none" if it is ok, in English, a word choice, or no lesson fits).
 Lessons: ${GL.map(t=>`${t.id} = ${ruleName(t)}`).join(' | ')||'(none)'}`}]}],
-  generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{ok:{type:'BOOLEAN'},corrected:{type:'STRING'},note:{type:'STRING'},errs:{type:'ARRAY',items:{type:'STRING'}},lang:{type:'STRING'},lesson:{type:'STRING',enum:['none',...GL.map(t=>t.id)]}},required:['ok','corrected','note']}}};
+  generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{ok:{type:'BOOLEAN'},corrected:{type:'STRING'},note:{type:'STRING'},hint:{type:'STRING'},mishear:{type:'BOOLEAN'},errs:{type:'ARRAY',items:{type:'STRING'}},lang:{type:'STRING'},lesson:{type:'STRING',enum:['none',...GL.map(t=>t.id)]}},required:['ok','corrected','note']}}};
   for(let k=0;k<2;k++){try{const r=await fetch(`${dev('api')||API}/v1beta/models/${c.text||TEXT_MODEL}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:JSON.stringify(body)});
       if(r.status===429){m.state='waiting (rate limit)';marks();await new Promise(x=>setTimeout(x,12000));continue}
       if(!r.ok){m.state='not marked ('+r.status+')';marks();return}
       const j=await r.json(),t=j.candidates&&j.candidates[0]&&j.candidates[0].content.parts.map(p=>p.text||'').join('');const o=JSON.parse(t);
-      Object.assign(m,{ok:!!o.ok,corrected:o.corrected||'',note:o.note||'',errs:o.errs||[],lesson:!o.ok&&o.lang!=='en'&&GL.some(t=>t.id===o.lesson)?o.lesson:'',state:'done'});if(o.lang)m.gu=m.gu&&o.lang!=='en';marks();return}
+      Object.assign(m,{ok:!!o.ok,corrected:o.corrected||'',note:o.note||'',hint:o.hint||'',mis:!!o.mishear,errs:o.errs||[],lesson:!o.ok&&o.lang!=='en'&&GL.some(t=>t.id===o.lesson)?o.lesson:'',state:'done'});if(o.lang)m.gu=m.gu&&o.lang!=='en';marks();return}
     catch(e){m.state='not marked';marks();return}}
   m.state='not marked (rate limit)';marks()}
 // show the corrected line with changed words highlighted
@@ -1122,14 +1150,15 @@ function diffHTML(a,b){const A=a.split(/\s+/),B=b.split(/\s+/),n=A.length,m=B.le
 async function talkEnd(why,detail=''){const s=SES;if(!s||!s.live)return;s.live=false;clearInterval(s.clock);if(s.me)closeMe(s);hush(s);
   try{s.ws&&s.ws.close()}catch(e){}try{s.stream&&s.stream.getTracks().forEach(t=>t.stop())}catch(e){}try{s.ac.close();s.out.close()}catch(e){}
   status('Saving…');await Promise.race([s.qq,new Promise(r=>setTimeout(r,15000))]);
-  const turns=s.marks.length,gu=s.marks.filter(m=>m.gu).length,errs={};for(const m of s.marks)for(const e of (m.errs||[]))if(e&&!/^english/i.test(e))errs[e]=(errs[e]||0)+1;
+  const turns=s.marks.length,gu=s.marks.filter(m=>m.gu).length,errs={};for(const m of s.marks)if(!m.ok)for(const e of (m.errs||[]))if(e&&!/^english/i.test(e))errs[e]=(errs[e]||0)+1;
   const words=[...s.wordsMet.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(x=>x[0]);
   const rec={t:s.t,topic:(TOPICS.find(t=>t[0]===s.topic)||[0,s.topic])[1],min:Math.round(s.secs/6)/10,spoke:Math.round(s.spokeMs/6000)/10,turns,guPct:turns?Math.round(100*gu/turns):0,
     errs,words,fixes:s.marks.filter(m=>m.state==='done'&&!m.ok).slice(-12).map(m=>({said:m.line,fix:m.corrected,note:m.note}))};
-  // repeated slips on a mastered lesson bring its review forward. A talk never fails or un-learns anything itself.
-  const slip={};for(const m of s.marks)if(m.lesson)slip[m.lesson]=(slip[m.lesson]||0)+1;
+  // slips in 2 separate turns on a mastered lesson bring its review forward. A possible mishearing, a line the learner says was right, and a slip they put right themselves don't count. A talk never fails or un-learns anything itself.
+  const slip={};for(const m of s.marks)if(m.lesson&&!m.ok&&!m.mis&&!m.self)slip[m.lesson]=(slip[m.lesson]||0)+1;
   if(s.secs>=20){rec.rev=Object.keys(slip).filter(id=>slip[id]>=SLIPS&&learned(id)).sort((a,b)=>slip[b]-slip[a]).slice(0,FIX_N);for(const id of rec.rev)if(!S.remed.includes(id))S.remed.push(id);
     S.talk=S.talk||[];S.talk.push(rec);if(S.talk.length>60)S.talk.splice(0,S.talk.length-60);save()}
+  const qs=s.lines.filter(l=>l.who==='ai'&&!l.cut&&l.text.trim()).slice(0,AGAIN_N).map(l=>l.text.trim());TK.again=!s.again&&qs.length>=3?{topic:s.topic,qs}:null;
   SES=null;sumPanel(rec,why,detail,s.secs<20)}
 function sumPanel(r,why,detail,short){const d=dlg(),top=Object.entries(r.errs).sort((a,b)=>b[1]-a[1]).slice(0,4);
   detail=String(detail).trim().replace(/\.+$/,'');const msg={quota:`The free-tier limit was reached (${vesc(detail.trim())}). Try again later or tomorrow.`,key:`Google refused the key: ${vesc(detail.trim())}. Check it under <b>API key</b>.`,dropped:`The connection to Google dropped and didn't come back${detail.trim()?` (${vesc(detail.trim())})`:''}. What you said up to then is saved below.`}[why]||'';
@@ -1137,11 +1166,11 @@ function sumPanel(r,why,detail,short){const d=dlg(),top=Object.entries(r.errs).s
   <table class="vxsum"><tr><td>Time</td><td><b>${r.min} min</b>${r.min*60>=GOAL_S?' 🎉 5-minute goal reached':` of the 5-minute goal`}</td></tr><tr><td>You spoke</td><td>${r.spoke} min</td></tr><tr><td>Your turns in ${LNAME}</td><td>${r.guPct}% of ${r.turns}</td></tr>
   <tr><td>Most common slips</td><td>${top.length?top.map(([e,n])=>`${vesc(e)} (${n})`).join(', '):'none marked'}</td></tr><tr><td>New words you met</td><td lang="${LOCALE}">${r.words.length?r.words.map(vesc).join(', '):'none'}</td></tr></table>
   ${r.fixes.length?`<h4>Lines to fix</h4>${r.fixes.map(f=>`<div class="vxc"><div class="note">${vesc(f.said)}</div><div lang="${LOCALE}">${diffHTML(f.said,f.fix)}</div><div class="note">${vesc(f.note)}</div></div>`).join('')}`:''}
-  ${r.rev&&r.rev.length?`<p><b>Review coming up:</b> ${r.rev.map(id=>vesc(TOP[id].n)).join(', ')}</p>`:''}<p class="note">${short?'Under 20 seconds, so this session was not saved.':'Saved to your progress (it syncs with your other devices).'}</p><div class="row"><button class="btn go" data-vk="home">Talk again</button></div>`}
+  ${r.rev&&r.rev.length?`<p><b>Review coming up:</b> ${r.rev.map(id=>vesc(TOP[id].n)).join(', ')}</p>`:''}<p class="note">${short?'Under 20 seconds, so this session was not saved.':'Saved to your progress (it syncs with your other devices).'}</p><div class="row">${TK.again?'<button class="btn go" data-vk="again">Same talk again</button>':''}<button class="btn ${TK.again?'':'go'}" data-vk="home">New talk</button></div>`}
 function sessPanel(){const d=dlg(),s=SES;
   d.innerHTML=`<div class="vxtop"><h3>🗣 ${vesc((TOPICS.find(t=>t[0]===s.topic)||[])[1]||'Talk')}</h3><span class="vxclock" id="vxclk">0:00 / 5:00</span></div>
   <div class="note vxmsg" id="vxst" role="status">Starting…</div>
-  <div class="vxgrid"><div class="vxpane" id="vxlines" aria-live="polite"></div><div class="vxpane" id="vxmarks"><p class="note">Corrections for each of your turns appear here.</p></div></div>
+  <div class="vxgrid"><div class="vxpane" id="vxlines" aria-live="polite"></div><div class="vxpane" id="vxmarks"><p class="note">After a slip, a hint appears here.</p></div></div>
   <div class="vxbar"><button class="btn go vxptt" id="vxptt" data-vk="ptt">Hold to talk</button><label class="row" style="gap:6px"><input type="checkbox" id="vxfree" checked> Hands-free</label>
   <button class="btn" data-vk="slow">Slow down</button><button class="btn ghost" data-vk="end">End session</button></div>`;
   const b=d.querySelector('#vxptt'),dn=e=>{e.preventDefault();if(!SES)return;SES.ptt=true;b.classList.add('on');hush(SES)},up=()=>{if(!SES)return;SES.ptt=false;b.classList.remove('on')};
@@ -1152,13 +1181,14 @@ function clock(){const e=document.getElementById('vxclk');if(!e||!SES)return;con
 function lines(){const e=document.getElementById('vxlines');if(!e||!SES)return;const nearEnd=e.scrollHeight-e.scrollTop-e.clientHeight<60;
   e.innerHTML=SES.lines.filter(l=>l.text.trim()).map(l=>`<div class="vxl ${l.who}"><span class="who">${l.who==='me'?'You':LNAME+' partner'}</span><span lang="${LOCALE}">${vesc(l.text)}</span>${l.cut?' <span class="note">(interrupted)</span>':''}</div>`).join('');if(nearEnd)e.scrollTop=e.scrollHeight}
 function marks(){const e=document.getElementById('vxmarks');if(!e||!SES)return;
-  e.innerHTML=SES.marks.slice().reverse().map(m=>`<div class="vxc"><div lang="${LOCALE}">${vesc(m.line)}${m.gu?'':' <span class="note">(not '+LNAME+')</span>'}</div>${m.state!=='done'?`<div class="note">${vesc(m.state)}</div>`:m.ok?'<div class="ok">✓ No mistakes</div>':`<div lang="${LOCALE}">→ ${diffHTML(m.line,m.corrected)}</div><div class="note">${vesc(m.note)}</div>`}</div>`).join('')}
+  e.innerHTML=SES.marks.map((m,i)=>[m,i]).reverse().map(([m,i])=>`<div class="vxc"><div lang="${LOCALE}">${vesc(m.line)}${m.gu?'':' <span class="note">(not '+LNAME+')</span>'}</div>${m.state!=='done'?`<div class="note">${vesc(m.state)}</div>`:m.ok?'<div class="ok">✓ No mistakes</div>':!m.show&&!m.self&&m.gu&&m.hint?`<div>💡 ${vesc(m.hint)}</div><div class="row"><button class="btn ghost" data-vk="ans" data-i="${i}">Show answer</button><button class="btn ghost" data-vk="right" data-i="${i}">I said it right</button></div>`:`${m.self?'<div class="ok">✓ You fixed it</div>':''}<div lang="${LOCALE}">→ ${diffHTML(m.line,m.corrected)}</div><div class="note">${vesc(m.note)}</div>`}</div>`).join('')}
 function talkClick(e){const t=e.target.closest('[data-vk],[data-vtopic],[data-vg]');if(!t)return;
   if(t.dataset.vg){const c=kcfg();c.g=t.dataset.vg;setK(c);return homePanel()}
   if(t.dataset.vtopic){TK.topic=t.dataset.vtopic;return homePanel()}
   const k=t.dataset.vk;
   if(k==='close'){if(SES&&SES.live)return talkEnd('ended');dlg().close();if(typeof renderNext==='function'&&!cur&&location.hash.replace('#','')==='learn')renderNext();return}
-  if(k==='key')return keyPanel();if(k==='home')return kcfg().key?homePanel():keyPanel();if(k==='start')return talkStart();if(k==='end')return talkEnd('ended');
+  if(k==='key')return keyPanel();if(k==='home')return kcfg().key?homePanel():keyPanel();if(k==='ans'||k==='right'){const m=SES&&SES.marks[+t.dataset.i];if(m){if(k==='ans')m.show=1;else{m.ok=true;m.over=1}marks()}return}
+  if(k==='start'){TK.again=null;return talkStart()}if(k==='again')return talkStart();if(k==='end')return talkEnd('ended');
   if(k==='slow'&&SES&&SES.ws&&SES.ready){SES.ws.send(JSON.stringify({realtimeInput:{text:`(Please speak more slowly, with shorter and simpler ${LNAME} sentences, from now on.)`}}));status('Asked it to slow down.');return}
   if(k==='savekey'){const v=document.getElementById('vxkey').value.trim();if(!v){document.getElementById('vxkmsg').textContent='Paste a key first.';return}document.getElementById('vxkey').value='';testKey(v).then(ok=>{if(ok){const c=kcfg();c.key=v;setK(c);setTimeout(()=>homePanel(),900)}});return}  // only a key that works is kept
   if(k==='testkey'){testKey(kcfg().key);return}
@@ -1266,11 +1296,11 @@ function rdL2(sc){const out=[],C=rdBaseCons(sc);
   if(sc==='guru'){const A=[0x2A,0x2C,0x2E,0x38,0x1A,0x24,0x15,0x26,0x32,0x28],B=[0x15,0x1B,0x24,0x1F,0x26,0x27,0x2C,0x2E,0x32,0x28,0x1A,0x17];
     for(const a of A)for(const b of B)if((a*7+b)%3===0)out.push(rdItem(sc,2,rdC(sc,a)+GU_ADDAK+rdC(sc,b)+rdC(sc,0x3E),'gem'))}
   return out}
-// curated conjuncts: the common ones, not every combination Unicode allows
-const RD_CONJ_DEVA=['क्ष','त्र','ज्ञ','श्र','द्ध','द्व','द्य','स्त','स्थ','स्व','स्क','स्प','स्म','स्न','प्र','क्र','ग्र','ब्र','भ्र','द्र','ट्र','ड्र','फ्र','क्त','क्य','त्य','न्य','ध्य','व्य','म्य','ल्य','प्त','न्त','न्द','न्ध','न्ह','म्ह','ल्ह','म्ब','म्प','च्च','च्छ','ज्ज','क्क','त्त','ल्ल','ट्ट','ड्ड','ष्ट','ष्ठ','श्च','श्य','ह्म','ह्य','र्म','र्य','र्च','र्त','र्ण','र्व','र्ग','र्ध','ङ्ग','ञ्ज','ण्ड','ह्न'];
+// the 60 commonest conjuncts in each script's word list (data/words-*.json, weighted by 1/rank), commonest first: about 85–90% of the ones you meet
+const RD_CONJ_DEVA=["क्य", "म्ह", "प्र", "स्त", "क्ष", "च्छ", "न्ह", "त्र", "न्य", "च्च", "म्म", "स्व", "प्य", "क्त", "प्त", "क्र", "व्य", "र्फ", "र्य", "र्ट", "र्म", "ध्य", "श्र", "स्थ", "स्ट", "स्क", "श्व", "ग्र", "ष्ट", "ल्ल", "ल्द", "द्ध", "स्प", "श्च", "त्म", "र्क", "ज्य", "ट्र", "स्य", "त्य", "त्त", "ब्र", "द्व", "र्व", "र्ष", "त्व", "ड्र", "र्द", "द्र", "र्ड", "क्ल", "ख्य", "ल्क", "र्त", "र्थ", "र्ण", "क्स", "ज्ञ", "श्य", "ग्य"];
 const RD_CONJ_GURU=['ਪ੍ਰ','ਕ੍ਰ','ਗ੍ਰ','ਤ੍ਰ','ਦ੍ਰ','ਭ੍ਰ','ਬ੍ਰ','ਸ੍ਰ','ਫ੍ਰ','ਟ੍ਰ','ਡ੍ਰ','ਖ੍ਰ','ਨ੍ਹ','ਮ੍ਹ','ਲ੍ਹ','ਰ੍ਹ','ਵ੍ਹ','ੜ੍ਹ','ਣ੍ਹ','ਸ੍ਵ','ਦ੍ਵ','ਪ੍ਰੇ','ਕ੍ਰਿ','ਪ੍ਰਾ','ਨ੍ਹਾ','ਤ੍ਰੈ','ਬ੍ਰਾ','ਮ੍ਹਾ','ਗ੍ਰੰ'];
 // Gujarati conjuncts: written out in Gujarati (the most common clusters; each script keeps its own list)
-const RD_CONJ_GUJR=["ક્ષ","ત્ર","જ્ઞ","શ્ર","દ્ધ","દ્વ","દ્ય","સ્ત","સ્થ","સ્વ","સ્ક","સ્પ","સ્મ","સ્ન","પ્ર","ક્ર","ગ્ર","બ્ર","ભ્ર","દ્ર","ટ્ર","ડ્ર","ફ્ર","ક્ત","ક્ય","ત્ય","ન્ય","ધ્ય","વ્ય","મ્ય","લ્ય","પ્ત","ન્ત","ન્દ","ન્ધ","ન્હ","મ્હ","લ્હ","મ્બ","મ્પ","ચ્ચ","ચ્છ","જ્જ","ક્ક","ત્ત","લ્લ","ટ્ટ","ડ્ડ","ષ્ટ","ષ્ઠ","શ્ચ","શ્ય","હ્મ","હ્ય","ર્મ","ર્ય","ર્ચ","ર્ત","ર્ણ","ર્વ","ર્ગ","ર્ધ","ઙ્ગ","ઞ્જ","ણ્ડ","હ્ન"];
+const RD_CONJ_GUJR=["પ્ર", "વ્ય", "ખ્ય", "દ્વ", "ન્ય", "ત્ર", "ર્ય", "ત્ય", "જ્ય", "ક્ષ", "સ્થ", "સ્ત", "લ્લ", "ર્ષ", "ગ્ર", "શ્ચ", "ત્ત", "ક્ર", "દ્ધ", "ક્ત", "સ્ટ", "ષ્ટ્ર", "ર્મ", "હ્ય", "ત્વ", "ન્ડ", "સ્વ", "ર્વ", "શ્ર", "ચ્ચ", "સ્ક", "ર્ણ", "ધ્ય", "શ્વ", "લ્મ", "ર્થ", "મ્બ", "બ્ર", "ર્શ", "પ્ય", "ન્મ", "ભ્ય", "ન્ટ", "ર્ગ", "ગ્ય", "મ્ય", "ર્ચ", "ન્દ્ર", "દ્ય", "ક્ક", "ર્ત", "ત્પ", "ર્ક", "પ્ત", "બ્દ", "ર્ડ", "ળ્ય", "ષ્ટ", "ક્ય", "ર્ટ"];
 function rdL3(sc){const src=sc==='guru'?RD_CONJ_GURU:sc==='deva'?RD_CONJ_DEVA:RD_CONJ_GUJR;
   return [...new Set(src.map(rdNorm))].map(s=>rdItem(sc,3,s,'conj'))}
 const rdInventory=sc=>({1:rdL1(sc),2:rdL2(sc),3:rdL3(sc)});
@@ -1343,7 +1373,8 @@ function rdMerge(a,b){if(!a)return b?JSON.parse(JSON.stringify(b)):undefined;if(
   for(const src of [a,b])for(const [sc,x] of Object.entries(src.rb||{}))if(!o.rb[sc]||(x.at||0)>(o.rb[sc].at||0))o.rb[sc]={...x};
   const cap=(src,sc,k,v)=>{const x=o.rb[sc];return x&&!((src.rb?.[sc]?.at||0)>=x.at)?Math.min(v,x[k]):v};  // a copy that hasn't seen the removal is capped
   for(const sc of Object.keys(o.unl))o.unl[sc]=Math.max(cap(a,sc,'unl',a.unl?.[sc]||1),cap(b,sc,'unl',b.unl?.[sc]||1));
-  for(const sc of new Set([...Object.keys(a.stage||{}),...Object.keys(b.stage||{})]))o.stage[sc]=Math.max(cap(a,sc,'stage',a.stage?.[sc]||0),cap(b,sc,'stage',b.stage?.[sc]||0));
+  const pv=Math.max(a.pv||0,b.pv||0),sg=x=>(x.pv||0)===pv?x.stage||{}:{};if(pv)o.pv=pv;  // stage numbers only mean something within one path version
+  for(const sc of new Set([...Object.keys(sg(a)),...Object.keys(sg(b))]))o.stage[sc]=Math.max(cap(a,sc,'stage',sg(a)[sc]||0),cap(b,sc,'stage',sg(b)[sc]||0));
   for(const src of [a,b])for(const [sc,p] of Object.entries(src.pace||{}))if(!o.pace[sc]||(p.at||0)>(o.pace[sc].at||0))o.pace[sc]=JSON.parse(JSON.stringify(p));
   for(const src of [a,b])for(const [sc,p] of Object.entries(src.diag||{}))if(!o.diag[sc]||(p.at||0)>(o.diag[sc].at||0))o.diag[sc]=JSON.parse(JSON.stringify(p));
   const st=(a.set?.at||0)>=(b.set?.at||0)?a.set:b.set;if(st)o.set={...st};return o}
@@ -1392,16 +1423,16 @@ const RD_DIAG_PACE_UNTIL=1797858658843;
 function rdUndoDiag(R,log,check,t=rdNow()){const sc=check.sc,gone=new Set(check.recs.map(r=>r.t+'|'+r.id)),keep=log.filter(r=>!gone.has(r.t+'|'+r.id));
   for(const id of new Set(check.recs.map(r=>r.id))){const it={d:0,i:0,n:0,c:0,f:0,m:[],at:t};
     for(const r of keep.filter(r=>r.id===id).sort((a,b)=>a.t-b.t)){it.n++;if(r.ok)it.c++;it.lo=r.ok?1:0;if(!r.out){it.m.push(r.ms);if(it.m.length>5)it.m.shift()}
-      rdGrade(it,r.mode==='pace'?{ok:!!r.ok,ms:0,out:false,thr:1,t:r.t}:{ok:!!r.ok,ms:r.ms,out:!!r.out,thr:rdThreshold(R,sc,r.lv),t:r.t})}
+      rdGrade(it,r.mode==='pace'?{ok:!!r.ok,ms:0,out:false,thr:1,t:r.t}:{ok:!!r.ok,ms:r.ms,out:!!r.out,thr:rdThreshold(R,sc,r.lv,r.id.split(':')[2]),t:r.t})}
     it.at=t;R.items[id]=it}
   const me=rdMine(R);me.at=t;
   for(const r of check.recs){if(r.out)continue;const d=me.day[`${rdDay(r.t)}|${sc}|${r.lv}`];if(!d)continue;d.n=Math.max(0,d.n-1);if(r.ok)d.ok=Math.max(0,d.ok-1);const j=d.ms.indexOf(r.ms);if(j>=0)d.ms.splice(j,1)}
   const p=R.pace[sc],steps=check.recs.filter(r=>r.lv===5&&r.t<RD_DIAG_PACE_UNTIL);
   if(p&&steps.length){if(!keep.some(r=>r.sc===sc&&r.lv===5&&r.mode==='pace'))R.pace[sc]={wpm:RD_PACE0,at:t,h:[]};
-    else{let w=p.wpm;for(const r of steps.reverse())w=w/(r.ok?1.08:0.9);p.wpm=Math.round(Math.min(300,Math.max(15,w)));p.at=t}}
+    else{let w=p.wpm;for(const r of steps.reverse())w=w/(r.ok?1.08:0.9);p.wpm=Math.round(Math.min(300,Math.max(15,w)));delete p.a;p.at=t}}
   const rest=rdDiagChecks(keep,sc),last=rest[rest.length-1];let open=1;
-  if(last){const lv={};for(const r of last.recs){const l=lv[r.lv]||(lv[r.lv]={n:0,ok:0,ms:[]});l.n++;if(r.ok)l.ok++;if(r.ok&&!r.out)l.ms.push(r.ms)}
-    const o={};for(const [k,v] of Object.entries(lv))o[k]={n:v.n,ok:v.ok,med:rdMedian(v.ms)};for(const l of [1,2,3,4]){const v=o[l];if(v&&v.ok/v.n>=.85)open=l+1;else break}
+  if(last){const lv={};for(const r of last.recs){const l=lv[r.lv]||(lv[r.lv]={n:0,ok:0,ms:[]});l.n++;if(r.ok)l.ok++;if(r.ok&&!r.out){l.ms.push(r.ms);(l.q=l.q||[]).push(r.ms/rdThreshold(null,sc,r.lv,r.id.split(':')[2]))}}
+    const o={};for(const [k,v] of Object.entries(lv))o[k]={n:v.n,ok:v.ok,med:rdMedian(v.ms),q:v.q?+rdMedian(v.q).toFixed(2):null};for(const l of [1,2,3,4]){const v=o[l];if(rdDiagPass(v))open=l+1;else break}
     R.diag[sc]={at:t,lv:o}}else R.diag[sc]={at:t,none:1};
   R.unl[sc]=open;R.stage[sc]=0;R.rb[sc]={at:t,unl:open,stage:0};R.at=t;return open}
 
@@ -1419,35 +1450,36 @@ const RD_CACHE={};
 function rdFetch(f){return RD_CACHE[f]||(RD_CACHE[f]=fetch('read/'+f).then(r=>{if(!r.ok)throw new Error(f+' '+r.status);return f.endsWith('.json')?r.json():r.text()}))}
 async function rdWords(sc){return (await rdFetch(`words-${RD_SC[sc].code}.json`)).words.map(([w,r,rank,g])=>({id:`${sc}:4:${w}`,sc,lv:4,s:w,r,rank,g}))}
 async function rdPhrases(sc){const ix=await rdFetch('index.json'),code=RD_SC[sc].code,out=[];
-  for(const f of ix.phrases.filter(f=>f.startsWith(`phrases-${code}`)))for(const l of (await rdFetch(f)).split('\n')){if(!l.trim()||l.startsWith('#'))continue;const [t,g]=l.split('|').map(x=>x&&x.trim());if(t&&rdValid(t,sc))out.push({id:`${sc}:5:${rdNorm(t)}`,sc,lv:5,s:rdNorm(t),r:rdRom(t,sc),g:g||''})}
+  for(const f of ix.phrases.filter(f=>f.startsWith(`phrases-${code}`)))for(const l of (await rdFetch(f)).split('\n')){if(!l.trim()||l.startsWith('#'))continue;const k=l.indexOf('|'),t=(k<0?l:l.slice(0,k)).trim(),g=k<0?'':l.slice(k+1).trim();if(t&&rdValid(t,sc))out.push({id:`${sc}:5:${rdNorm(t)}`,sc,lv:5,s:rdNorm(t),r:rdRom(t,sc),...rdSlots(g)})}
   return out}
 
 // read/sched.js: the reading-speed scheduler and the multiple-choice options. Pure functions on S.read (tested in node).
 //
 // Why this scheduler: a small Leitner-style ladder that looks at speed as well as right/wrong.
-//  - fluent (right AND faster than your own rolling median for that script + level × the fluent setting):
-//      the gap grows: 1 day the first time, then × 2.5 each time (capped at 90 days)
+//  - fluent (right AND inside a fixed time target): the gap grows: 1 day the first time, then × 2.5 each time (capped at 90 days)
 //  - right but slow: the gap stays where it is (at least 10 minutes), so it keeps coming back until it's quick
 //  - wrong: back in 1 minute (it comes back later in the same session)
-// Until a script + level has 10 timed answers there's no median yet, so a fixed target is used (RD_TARGET).
+// The target is fixed (our choice of numbers), so an item that has become automatic can leave. It used to be your own median, which
+// by definition called about half of all answers slow, however good you got.
 const RD_MIN=60e3,RD_DAYMS=864e5;
 const RD_TARGET={1:1800,2:2200,3:2800,4:3000,5:6000};
 const RD_GAP={wrong:RD_MIN,slow:10*RD_MIN,first:RD_DAYMS,grow:2.5,max:90*RD_DAYMS};
-const RD_LV={1:'Letters',2:'Vowel signs',3:'Conjuncts',4:'Words',5:'Phrases'};
+const RD_LV={1:'Letters',2:'Vowel signs',3:'Conjuncts',4:'Words',5:'Sentences'};
 
-function rdThreshold(R,sc,lv){const m=rdDayStats(R),ms=[];
-  const ks=Object.keys(m).filter(k=>k.endsWith(`|${sc}|${lv}`)).sort().reverse();for(const k of ks){ms.push(...m[k].ms);if(ms.length>=60)break}
-  const f=R.set?.fluent||1;return ms.length>=10?Math.round(rdMedian(ms.slice(0,60))*f):Math.round(RD_TARGET[lv]*f)}
+// akshara (written syllables) in a text: letters, less the ones a virama joins to the next
+const rdAks=s=>Math.max(1,(String(s).match(/\p{L}/gu)||[]).length-(String(s).match(/[\u094D\u0A4D\u0ACD]/g)||[]).length);
+// words: time to compare four options, plus time per akshara
+function rdThreshold(R,sc,lv,s){return lv===4&&s?1500+500*Math.min(6,rdAks(s)):RD_TARGET[lv]}
 
 // grade one answer: updates the item's due time, gap and fluent run. Returns 'fluent' | 'slow' | 'wrong'.
 // a right answer whose time can't be trusted (page hidden, or over RD_MAX_MS) keeps its gap and fluent run: it neither earns nor loses anything
 function rdGrade(it,{ok,ms,out,thr,t}){if(ok&&out){it.i=Math.max(it.i||0,RD_GAP.slow);it.d=t+it.i;return 'slow'}
   let g=!ok?'wrong':(!out&&ms<thr)?'fluent':'slow';
   if(g==='wrong'){it.i=RD_GAP.wrong;it.f=0}
-  else if(g==='slow'){it.i=Math.max(it.i||0,RD_GAP.slow);if(it.i>=RD_DAYMS)it.i=Math.max(RD_GAP.slow,Math.round(it.i/2));it.f=0}
+  else if(g==='slow'){it.i=Math.max(it.i||0,RD_GAP.slow);it.f=0}
   else{it.i=it.i>=RD_GAP.first?Math.min(RD_GAP.max,Math.round(it.i*RD_GAP.grow)):RD_GAP.first;it.f=(it.f||0)+1}
   it.d=t+it.i;return g}
-// (a slow answer on an item that was already on a long gap halves that gap: it has slipped)
+// (a right answer never shortens a gap)
 
 // pick the next item. pool: inventory items; ctx: {t, recent:[ids], k: answers so far, nNew, maxNew}
 // mostly items that are due (oldest first), with a new item every 4th pick while under maxNew;
@@ -1516,20 +1548,32 @@ function rdDiagSample(itemsOf,rnd=Math.random){const out=[];
   for(const lv of [1,2,3,4,5]){const a=itemsOf(lv)||[],n=Math.min(RD_DIAG_N[lv],a.length);if(!n)continue;
     const step=a.length/n;for(let i=0;i<n;i++)out.push(a[Math.min(a.length-1,Math.floor(i*step+rnd()*step))])}
   return out}
-function rdDiagResult(res){const lv={};for(const r of res){const l=lv[r.x.lv]||(lv[r.x.lv]={n:0,ok:0,ms:[]});l.n++;if(r.ok)l.ok++;if(r.ok&&!r.out)l.ms.push(r.ms)}
-  const out={};for(const [k,v] of Object.entries(lv))out[k]={n:v.n,ok:v.ok,med:rdMedian(v.ms)};
-  let open=1;for(const l of [1,2,3,4]){const v=out[l];if(v&&v.n&&v.ok/v.n>=.85)open=l+1;else break}
+// a level is skipped only if it was right (85%) and quick (the middle answer within RD_DIAG_SLACK of the target)
+const RD_DIAG_SLACK=1.15,rdDiagPass=v=>!!(v&&v.n&&v.ok/v.n>=.85&&(v.q==null||v.q<=RD_DIAG_SLACK));
+// one miss too many on a level: a second small sample settles it
+function rdDiagMore(res,lv,items,rnd=Math.random){const a=res.filter(r=>r.x.lv===lv),ok=a.filter(r=>r.ok).length/a.length;if(!a.length||ok>=.85||ok<.6)return [];const had=new Set(a.map(r=>r.x.id));return rdShuffle(items.filter(x=>!had.has(x.id)),rnd).slice(0,a.length)}
+function rdDiagResult(res){const lv={};for(const r of res){const l=lv[r.x.lv]||(lv[r.x.lv]={n:0,ok:0,ms:[]});l.n++;if(r.ok)l.ok++;if(r.ok&&!r.out){l.ms.push(r.ms);(l.q=l.q||[]).push(r.ms/rdThreshold(null,r.x.sc,r.x.lv,r.x.s))}}
+  const out={};for(const [k,v] of Object.entries(lv))out[k]={n:v.n,ok:v.ok,med:rdMedian(v.ms),q:v.q?+rdMedian(v.q).toFixed(2):null};
+  let open=1;for(const l of [1,2,3,4]){const v=out[l];if(rdDiagPass(v))open=l+1;else break}
   return {lv:out,open}}
 
 // ---------- phase 4: paced reading pace (L5) ----------
-// Pace in words per minute. Got it → 8% faster; missed it → 10% slower. 15–300 wpm. History keeps the last pace of each day.
-const RD_PACE0=40;
-function rdPaceOf(R,sc){return R.pace[sc]?.wpm||RD_PACE0}
-function rdPaceStep(R,sc,ok,t=rdNow()){const p=R.pace[sc]||(R.pace[sc]={wpm:RD_PACE0,at:0,h:[]});
-  p.wpm=Math.round(Math.min(300,Math.max(15,p.wpm*(ok?1.08:0.9))));p.at=t;p.h=p.h||[];const d=rdDay(t);
+// Pace is time per akshara (long words get longer), shown as words a minute. Right meaning → 6% less time; wrong → 28% more, which
+// settles near 80% right. All four numbers are our choice. History keeps the last pace of each day.
+const RD_PACE0=40,RD_AKW=2.6,RD_AMIN=80,RD_AMAX=1500;
+const rdA2W=a=>Math.round(60000/(a*RD_AKW));
+const rdPaceA=(R,sc)=>{const p=R.pace[sc];return p?.a||60000/((p?.wpm||RD_PACE0)*RD_AKW)};
+function rdPaceOf(R,sc){return rdA2W(rdPaceA(R,sc))}
+function rdPaceStep(R,sc,ok,t=rdNow()){const a=rdPaceA(R,sc),p=R.pace[sc]||(R.pace[sc]={wpm:RD_PACE0,at:0,h:[]});
+  p.a=Math.round(Math.min(RD_AMAX,Math.max(RD_AMIN,a*(ok?.94:1.28)))*10)/10;p.wpm=rdA2W(p.a);p.at=t;p.h=p.h||[];const d=rdDay(t);
   if(p.h.length&&p.h[p.h.length-1][0]===d)p.h[p.h.length-1][1]=p.wpm;else p.h.push([d,p.wpm]);if(p.h.length>90)p.h.shift();R.at=t;return p.wpm}
+const rdShowMs=(s,R,sc)=>Math.round(Math.max(700,rdAks(s)*rdPaceA(R,sc)));
+// the meaning question: the right English and three near misses. A sentence file writes the near misses as {right|wrong|wrong} slots.
+function rdSlots(en){const P=String(en||'').split(/\{([^}]*)\}/),S=P.map((x,i)=>i%2?x.split('|'):[x]),mk=f=>{const s=S.map((a,i)=>a[f[i]||0]).join('').replace(/\s+/g,' ').trim();return s[0]?s[0].toUpperCase()+s.slice(1):s};
+  const g=mk({}),w=[];S.forEach((a,i)=>{if(i%2)for(let k=1;k<a.length;k++){w.push(mk({[i]:k}));S.forEach((b,j)=>{if(j%2&&j>i)w.push(mk({[i]:k,[j]:1+(k%(b.length-1||1))}))})}});return {g,w:[...new Set(w)].filter(x=>x!==g)}}
+function rdMeanOpts(x,pool,rnd=Math.random){const w=rdShuffle(x.w||[],rnd).slice(0,3);if(w.length<3){const L=x.g.length;for(const p of rdShuffle(pool.filter(p=>p.g&&p.g!==x.g&&!w.includes(p.g)),rnd).sort((a,b)=>Math.abs(a.g.length-L)-Math.abs(b.g.length-L)).slice(0,8)){if(w.length<3&&!w.includes(p.g))w.push(p.g)}}
+  return rdShuffle([x.g,...w],rnd)}
 const rdWordsIn=s=>s.split(/\s+/).filter(w=>[...w].some(c=>!RD_PUNCT.test(c))).length;  // a word counts if it has any letter (है। is one word)
-const rdShowMs=(s,wpm)=>Math.round(Math.max(1,rdWordsIn(s))*60000/wpm);
 
 // ---------- phase 4: stats ----------
 // per day for one script + level: [day, answers, accuracy, median time], oldest first
@@ -1543,7 +1587,7 @@ function rdTopConf(R,sc,n=10){return Object.entries(rdConf(R,sc)).sort((a,b)=>b[
 // then the nasal mark and two mixed stages, L3 conjuncts in sixes, L4 words in eights by frequency, L5 phrases in fours.
 // A stage is passed when every item in it is mastered (right at least twice, the latest answer right) and at least half are fluent.
 // Earlier stages come back inside sets as reviews (every third question, when one is due), so practice stays mixed.
-const RD_SET_N={1:15,2:15,3:15,4:10,5:6};
+const RD_SET_N={1:15,2:15,3:15,4:10,5:9};
 const rdEven=(a,max)=>{const k=Math.ceil(a.length/max),o=[];let i=0;for(let j=0;j<k;j++){const n=Math.round((a.length-i)/(k-j));o.push(a.slice(i,i+n));i+=n}return o.filter(x=>x.length)};
 const rdSpread=(a,n,off=0)=>{if(a.length<=n)return a.slice();const o=[],st=a.length/n;for(let i=0;i<n;i++)o.push(a[(Math.floor(i*st)+off)%a.length]);return [...new Set(o)]};
 // everyday consonants first (k g ch j t d n p b m y r l v s h, then the rest), so vowel signs are learnt on letters you'll meet
@@ -1563,21 +1607,25 @@ function rdL2Stages(sc,items){const syl=items.filter(x=>x.k==='syl'),by=new Map(
   const gem=items.filter(x=>x.k==='gem');if(gem.length)st.push({lv:2,name:'Addak (doubled consonant)',items:rdSpread(gem,8)});
   const rest=syl.filter(x=>!used.has(x.id));for(let j=0;j<2&&rest.length;j++){const it=rdSpread(rest,12,j*5).filter(x=>!used.has(x.id));it.forEach(x=>used.add(x.id));if(it.length)st.push({lv:2,name:'Mixed vowel signs',items:it})}
   return st}
+const RD_PATH_WORDS=200;  // then sentences and further words take turns (our choice of number)
 function rdPath(sc,itemsOf){const st=[],L1=itemsOf(1)||[];
   for(const it of rdEven(L1.filter(x=>x.k==='vow'),6))st.push({lv:1,name:'Vowels '+it.map(x=>x.s).join(' '),items:it});
   const cons=L1.filter(x=>x.k==='con'),rows=[];for(let i=0;i<25&&i<cons.length;i+=5)rows.push(cons.slice(i,i+5));  // the five rows of five (k, ch, ṭ, t, p)
   for(const it of rows.concat(rdEven(cons.slice(25),5)))st.push({lv:1,name:'Consonants '+it.map(x=>x.s).join(' '),items:it});
   st.push(...rdL2Stages(sc,itemsOf(2)||[]));
   for(const it of rdEven(itemsOf(3)||[],6))st.push({lv:3,name:'Conjuncts '+it.map(x=>x.s).join(' '),items:it});
-  const W=(itemsOf(4)||[]).slice().sort((a,b)=>(a.rank||0)-(b.rank||0));for(let i=0;i<W.length;i+=8)st.push({lv:4,name:`Words ${i+1}–${Math.min(W.length,i+8)} (most common first)`,items:W.slice(i,i+8)});
-  const F=itemsOf(5)||[];for(let i=0;i<F.length;i+=4)st.push({lv:5,name:`Phrases ${i+1}–${Math.min(F.length,i+4)}`,items:F.slice(i,i+4)});
+  const W=(itemsOf(4)||[]).slice().sort((a,b)=>(a.rank||0)-(b.rank||0));const ws=[],fs=[];for(let i=0;i<W.length;i+=8)ws.push({lv:4,name:`Words ${i+1}–${Math.min(W.length,i+8)} (most common first)`,items:W.slice(i,i+8)});
+  const F=itemsOf(5)||[];for(let i=0;i<F.length;i+=6)fs.push({lv:5,name:`Sentences ${i+1}–${Math.min(F.length,i+6)}`,items:F.slice(i,i+6)});
+  const n0=Math.ceil(RD_PATH_WORDS/8);st.push(...ws.slice(0,n0));const w2=ws.slice(n0);while(fs.length||w2.length){if(fs.length)st.push(fs.shift());if(w2.length)st.push(w2.shift())}
   return st.map((s,i)=>({...s,i}))}
 const rdLastOk=s=>!!s&&(s.lo!=null?!!s.lo:(s.i||0)>RD_MIN);
 const rdMastered=s=>!!s&&s.c>=2&&rdLastOk(s);
 function rdStageProg(R,stage){let m=0,fl=0,seen=0;for(const x of stage.items){const s=R.items[x.id];if(s?.n)seen++;if(rdMastered(s))m++;if(s?.f>0)fl++}
-  const n=stage.items.length;return {n,m,fl,seen,done:n>0&&m===n&&fl/n>=.5}}
+  const n=stage.items.length;if(stage.lv===5)return {n,m:seen,fl,seen,done:n>0&&seen===n};  // every sentence is read once, unseen
+  return {n,m,fl,seen,done:n>0&&m===n&&fl/n>=.5}}
 // move the pointer past every passed stage; on first use start at the level already open (placement or the old level system)
-function rdAdvance(R,sc,path){let i=R.stage[sc];if(i==null){const l=R.unl[sc]||1;i=Math.max(0,path.findIndex(s=>s.lv>=l))}
+const RD_PV=2;  // path version: when the stages change, everyone restarts at their level and walks past what is already passed
+function rdAdvance(R,sc,path){if(R.pv!==RD_PV){R.pv=RD_PV;R.stage={};for(const k of Object.keys(R.rb||{}))R.rb[k].stage=0}let i=R.stage[sc];if(i==null){const l=R.unl[sc]||1;i=Math.max(0,path.findIndex(s=>s.lv>=l))}
   const i0=R.stage[sc];while(i<path.length&&rdStageProg(R,path[i]).done)i++;
   if(i!==i0){R.stage[sc]=i;if(path[i])R.unl[sc]=Math.max(R.unl[sc]||1,path[i].lv);R.at=rdNow()}return i}
 function rdJumpTo(R,sc,path,lv){const i=path.findIndex(s=>s.lv>=lv);if(i>(R.stage[sc]||0)){R.stage[sc]=i;R.unl[sc]=Math.max(R.unl[sc]||1,lv);R.at=rdNow()}}
@@ -1585,18 +1633,19 @@ function rdJumpTo(R,sc,path,lv){const i=path.findIndex(s=>s.lv>=lv);if(i>(R.stag
 // otherwise the current stage: a just-missed item once it's not among the last two, then unseen items in order,
 // then the least practised unmastered ones, then mastered-but-slow ones
 function rdPick(R,stage,prev,ctx){const t=ctx.t,rec=new Set((ctx.recent||[]).slice(-2)),st=id=>R.items[id];
-  const due=()=>prev.filter(x=>st(x.id)?.n&&st(x.id).d<=t&&!rec.has(x.id)).sort((a,b)=>st(a.id).d-st(b.id).d);
-  if(!stage||(ctx.k||0)%3===2){const d=due();if(d.length)return {x:d[0],why:'review'};if(!stage)return null}
+  const due=()=>{const old=prev.filter(x=>x.lv<5&&!rec.has(x.id)),d=old.filter(x=>st(x.id)?.n&&st(x.id).d<=t).sort((a,b)=>st(a.id).d-st(b.id).d);if(d.length)return d;const f=old.find(x=>x.lv>=3&&!st(x.id)?.n);return f?[f]:[]};  // an item placement skipped comes back once, as a light check
+  if(!stage||(ctx.k||0)%3===2){const d=due();if(d.length)return {x:d[0],why:'review'};if(!stage){const s=prev.filter(x=>x.lv===5&&!rec.has(x.id)).sort((a,b)=>(st(a.id)?.at||0)-(st(b.id)?.at||0))[0];return s?{x:s,why:'stage'}:null}}
+  if(stage.lv===5){const x=stage.items.find(x=>!st(x.id)?.n);if(x)return {x,why:'new'}}
   const its=stage.items.filter(x=>!rec.has(x.id));const pool=its.length?its:stage.items;
   const sc=x=>{const s=st(x.id);if(!s?.n)return 1;if(!rdLastOk(s))return 0;if(!rdMastered(s))return 2+s.c;if(!(s.f>0))return 10;return 20};
   const b=pool.map((x,j)=>({x,j,v:sc(x),a:st(x.id)?.at||0})).sort((p,q)=>p.v-q.v||p.a-q.a||p.j-q.j)[0];
   return {x:b.x,why:st(b.x.id)?.n?'stage':'new'}}
 
 // read/ui.js: the Reading speed screen (Practice hub → Reading). A full-screen dialog like Talk's, so the lesson engine never sees it.
-// One fixed path of small stages (sched.js rdPath): letters → vowel signs → conjuncts (timed multiple choice) → words (all timed multiple choice) → phrases (paced). The placement check reads phrases tap-when-read; the speed test (60 s, a level ladder) records nothing.
-// Each stage opens with a card showing what's new; a set is a short run of questions (RD_SET_N); a stage passes when every item is mastered.
+// One fixed path of small stages (sched.js rdPath): letters → vowel signs → conjuncts (timed multiple choice) → words (all timed multiple choice) → sentences (shown at your pace, hidden, then what did it mean), with more words in between. The placement check reads sentences tap-when-read, then asks the meaning; the speed test (60 s, a level ladder) records nothing.
+// Each stage opens with a card showing what's new (sentences don't: they have to be unseen); a set is a short run of questions (RD_SET_N); a stage passes when every item is mastered.
 // Each script is drilled on its own: a session uses one script only, and nothing ever shows the same item in two scripts.
-// Keys: 1–4 pick · Space/Enter: read / next / start · J or → : got it · K or ← : missed · Esc: close. Tap targets are at least 56px high.
+// Keys: 1–4 pick · Space/Enter: show / read / next / start · Esc: close. Tap targets are at least 56px high.
 (()=>{
 const resc=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const HOME=(()=>{const b=(typeof LG!=='undefined'&&LG.bcp||'').slice(0,2);return RD_IDS.find(sc=>RD_SC[sc].code===b)||'gujr'})();
@@ -1623,6 +1672,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .rdglyph{font-family:${FONT};text-align:center;line-height:1.4;margin:4vh 0 3vh;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere}
 .rdopts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .rdopt{min-height:64px;font-size:1.25em;border-radius:12px;border:1px solid var(--line);background:var(--card,#1d2027);color:inherit;display:flex;align-items:center;justify-content:center;gap:10px;touch-action:manipulation;cursor:pointer}
+.rdopts.one{grid-template-columns:1fr}.rdopts.one .rdopt{min-height:56px;font-size:1.05em;justify-content:flex-start;text-align:left;padding:8px 14px}
 .rdopt kbd{font-size:.6em;opacity:.55;font-family:system-ui}.rdopt.ok{background:#1f5f3a;border-color:#3fb36b}.rdopt.no{background:#6a2430;border-color:#e0566b}
 .rdbar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.92em;opacity:.9}
 .rdfb{min-height:3.2em;text-align:center;margin-top:12px}.rdfb .big{font-size:1.6em}
@@ -1654,27 +1704,25 @@ async function home(msg){funStop();SES=null;SUMM=false;FUNDONE=false;FUNINTRO=fa
   ${msg?`<div class="fb">${msg}</div>`:''}
   ${st?`<div class="rdst"><div class="rdlvl">Level ${st.lv} of 5 · ${RD_LV[st.lv]} · stage ${k} of ${inLv.length}</div>
     <div class="rdpbar"><i style="width:${Math.round(100*i/PA.length)}%"></i></div>
-    <h4>${resc(st.name)}</h4><div class="rdchips">${st.items.map(x=>chip(R,x)).join('')}</div>
-    <div class="rdsmall">${pr.m} of ${pr.n} mastered${pr.seen?` · ${pr.fl} quick`:''}${prevDue?` · ${prevDue} review${prevDue>1?'s':''} due from earlier stages, mixed in`:''}</div>
+    <h4>${resc(st.name)}</h4>${st.lv<5?`<div class="rdchips">${st.items.map(x=>chip(R,x)).join('')}</div>`:''}
+    <div class="rdsmall">${st.lv===5?`${pr.m} of ${pr.n} read`:`${pr.m} of ${pr.n} mastered${pr.seen?` · ${pr.fl} quick`:''}`}${prevDue?` · ${prevDue} review${prevDue>1?'s':''} due from earlier stages, mixed in`:''}</div>
     <button class="btn rdgo" data-r="go">${pr.seen?'Continue':'Start'}: ${RD_SET_N[st.lv]} questions, about 2 minutes</button></div>`
    :`<div class="rdst"><h4>Path complete 🎉</h4><p>Every stage is passed. Sets now bring back whatever is due.</p><button class="btn rdgo" data-r="go"${prevDue?'':' disabled'}>${prevDue?`Review ${Math.min(prevDue,15)} due`:'Nothing due right now'}</button></div>`}
   <button class="btn ghost" data-r="fun" style="width:100%;min-height:48px">⏱ Speed test: 1 minute, just for fun</button>
-  <details${R.items&&Object.keys(R.items).length?'':' open'}><summary><b>How this works</b></summary><p class="rdsmall">You go down one fixed path in small stages: letters, then vowel signs, conjuncts, the most common words, then phrases. Each stage starts by showing what's new. Then you answer quick questions:
-   ${st&&st.lv>=4?(st.lv===4?'see a word, pick how it sounds from four lookalikes, as fast as you can.':'a phrase shows for a set time, then hides; say whether you read it all. The pace speeds up when you do.'):'see a letter, pick its sound, as fast as you can.'}
-   A stage is passed when every item in it has been right twice, the latest time included, and at least half were quick. The next stage then opens by itself. Earlier stages come back inside your sets when they're due, so nothing fades. Separate from lessons and XP.</p></details>
+  <details${R.items&&Object.keys(R.items).length?'':' open'}><summary><b>How this works</b></summary><p class="rdsmall">You go down one fixed path in small stages: letters, then vowel signs, conjuncts, the most common words, then sentences. Each stage starts by showing what's new. Then you answer quick questions:
+   ${st&&st.lv>=4?(st.lv===4?'see a word, pick how it sounds from four lookalikes, as fast as you can.':'a new sentence shows for a moment, then hides; pick what it meant. The pace follows your answers.'):'see a letter, pick its sound, as fast as you can.'}
+   A stage is passed when every item in it has been right twice, the latest time included, and at least half were quick (a sentence stage: once each is read). The next stage then opens by itself. Earlier stages come back inside your sets when they're due, so nothing fades. Separate from lessons and XP.</p></details>
   ${dg?'':`<div class="rdnote">Already read some ${RD_SC[sc].name}? The 3–4 minute placement check skips the levels you already read well.<button class="btn rdgo" data-r="diag">Placement check</button></div>`}
   <table class="rdsum"><tr><th>Level</th><th>Stages passed</th><th>Median</th></tr>${rows}</table>
   ${dg?`<button class="btn ghost" data-r="diag">Re-run placement check</button> <span class="rdsmall">last ${new Date(dg.at).toLocaleDateString()}</span>`:''}
   <details><summary>Settings</summary>
    <div class="rdseg" role="group" aria-label="Script">Script: ${RD_IDS.map(s=>`<button class="btn ${P.sc===s?'on':''}" data-r="sc" data-v="${s}">${RD_SC[s].name}</button>`).join('')}</div>
-   <div class="rdseg">Quick = faster than ${[0.8,0.9,1,1.2].map(f=>`<button class="btn ${(R.set.fluent||1)===f?'on':''}" data-r="flu" data-v="${f}">${f===1?'your median':f+'× median'}</button>`).join('')}</div>
-   <div class="rdseg">Phrases: <button class="btn ${P.rsvp?'':'on'}" data-r="rsvp" data-v="0">Whole phrase</button><button class="btn ${P.rsvp?'on':''}" data-r="rsvp" data-v="1">One word at a time</button></div>
    <div class="rdseg">Letter size: <button class="btn" data-r="fs" data-v="-1">A−</button><button class="btn" data-r="fs" data-v="1">A+</button> <span style="font-family:${FONT};font-size:${1.6*P.fs}em">${resc((iof(1)[11]||iof(1)[0]||{}).s||'')}</span></div>
    <div class="rdseg"><button class="btn" data-r="exp">Export JSON</button><button class="btn" data-r="imp">Import JSON</button><input type="file" accept="application/json,.json" id="rdfile" hidden></div>
    <p class="rdsmall">Progress syncs with the rest of the app. The full answer log stays on this device: export it to move or keep it.</p>
   </details>
   <details><summary>Romanisation key</summary><table class="rdkey">${RD_ROMKEY.map(([a,b])=>`<tr><td><b>${resc(a)}</b></td><td>${resc(b)}</td></tr>`).join('')}</table></details>
-  <p class="rdsmall">Keys: 1–4 pick · Space or Enter: start / read / next · J or →: got it · K or ←: missed · Esc: close.</p>`}
+  <p class="rdsmall">Keys: 1–4 pick · Space or Enter: start / show / next · Esc: close.</p>`}
 
 // ---------- sessions ----------
 let SES=null;
@@ -1722,9 +1770,9 @@ function nextQ(){if(!SES)return;stopTimers();const R=rdState();let x,why;
     SES.q={x,why:'fun',kind:'mc',done:false,opts:rdOptions(R,x,itemsOf(x.sc)(x.lv).concat(x.lv>1?inv(x.sc)[1]:[]))};draw();
     if(SES.end===Infinity){SES.end=rdNow()+FUN_MS;SES.funT=setTimeout(funDone,FUN_MS);SES.tick=setInterval(()=>{const c=document.querySelector('#rddlg .rdclock');if(c&&SES)c.textContent=Math.max(0,Math.ceil((SES.end-rdNow())/1000))+' s'},250)}
     return}
-  if(SES.mode==='diag'){if(SES.i>=SES.queue.length)return diagDone();x=SES.queue[SES.i++];why='check'}
+  if(SES.mode==='diag'){if(SES.i>=SES.queue.length&&!SES.more){SES.more=1;const l=rdDiagResult(SES.res).open;if(l<5)SES.queue.push(...rdDiagMore(SES.res,l,itemsOf(SES.sc)(l)))}if(SES.i>=SES.queue.length)return diagDone();x=SES.queue[SES.i++];why='check'}
   else{if(SES.k>=SES.N)return summary();const PA=path(SES.sc),st=PA[SES.si];
-    if(st&&SES.taught!==SES.si&&!st.items.some(x=>R.items[x.id]?.n))return teach(st);
+    if(st&&st.lv<5&&SES.taught!==SES.si&&!st.items.some(x=>R.items[x.id]?.n))return teach(st);
     const p=rdPick(R,st,SES.prev,{t:rdNow(),recent:SES.recent,k:SES.k});if(!p)return summary();({x,why}=p)}
   const kind=x.lv<=4?'mc':SES.mode==='diag'?'rv':'pace';
   SES.q={x,why,kind,done:false,opts:kind==='mc'?rdOptions(R,x,itemsOf(x.sc)(x.lv).concat(x.lv>1?inv(x.sc)[1]:[])):null};draw()}
@@ -1737,7 +1785,7 @@ function bar(){const q=SES.q,left=Math.max(0,SES.end-rdNow());
 function teach(st){stopTimers();SES.taught=SES.si;SES.q=null;const d=dlg(),lv=st.lv;
   d.innerHTML=`<div class="rdbar"><span>New stage</span><span></span><button class="btn ghost" data-r="stop">Stop</button></div>
   <h3>${resc(st.name)}</h3>
-  <p class="rdsmall">${lv<=3?'Look at each one and say its sound. Next you\'ll see them one at a time and pick the sound, as fast as you can.':lv===4?'These are the next most common words. Read each one aloud. Next you\'ll see them one at a time and pick how it sounds from four lookalikes, as fast as you can.':'Read each phrase. Next each one shows for a set time and hides; say whether you read it all.'}</p>
+  <p class="rdsmall">${lv<=3?'Look at each one and say its sound. Next you\'ll see them one at a time and pick the sound, as fast as you can.':'These are the next most common words. Read each one aloud. Next you\'ll see them one at a time and pick how it sounds from four lookalikes, as fast as you can.'}</p>
   <div class="rdteach">${st.items.map(x=>`<div><div class="g">${say(x)}</div><div>${resc(x.r)}</div>${x.g?`<div class="gl">${resc(x.g)}</div>`:''}</div>`).join('')}</div>
   <button class="btn rdgo" data-r="taught">Start the questions (Space)</button>`}
 const gsize=x=>({1:5.2,2:4.6,3:4,4:3,5:1.9})[x.lv]*P.fs;
@@ -1747,38 +1795,33 @@ function draw(){const d=dlg(),q=SES.q,x=q.x,lang=RD_SC[x.sc].bcp;
   if(q.kind==='mc'){d.innerHTML=bar()+`<div class="rdglyph" lang="${lang}" style="font-size:${gsize(x).toFixed(2)}rem">${resc(x.s)}</div>
     <div class="rdopts">${q.opts.map((o,i)=>`<button class="rdopt" data-r="pick" data-i="${i}"><kbd>${i+1}</kbd>${resc(o.r)}</button>`).join('')}</div><div class="rdfb" aria-live="polite"></div>`;stamp(q);return}
   if(q.kind==='rv'){d.innerHTML=bar()+`<div class="rdglyph" lang="${lang}" style="font-size:${gsize(x).toFixed(2)}rem">${resc(x.s)}</div>
-    <div class="rdfb" aria-live="polite"><button class="btn rdnext" data-r="read">Read it (Space)</button><p class="rdsmall">Tap the moment you've read the whole phrase.</p></div>`;stamp(q);return}
-  // paced: ready → shown for a set time (whole, or word by word) → hidden → reveal → mark
-  const R=rdState();q.wpm=rdPaceOf(R,x.sc);
+    <div class="rdfb" aria-live="polite"><button class="btn rdnext" data-r="read">Read it (Space)</button><p class="rdsmall">Tap the moment you've read the whole sentence.</p></div>`;stamp(q);return}
+  // paced: ready → shown for a set time → hidden → what did it mean?
+  const wpm=rdPaceOf(rdState(),x.sc);
   d.innerHTML=bar()+`<div class="rdglyph" lang="${lang}" style="font-size:${gsize(x).toFixed(2)}rem;min-height:3em"></div>
-   <div class="rdfb" aria-live="polite"><p class="rdsmall">${q.wpm} words a minute · ${rdWordsIn(x.s)} words${P.rsvp?' · one at a time':''}</p><button class="btn rdnext" data-r="show">Show it (Space)</button></div>`}
-function showPaced(){const q=SES?.q;if(!q||q.kind!=='pace'||q.stage)return;q.stage='show';const d=dlg(),g=d.querySelector('.rdglyph'),x=q.x,words=x.s.split(/\s+/).filter(Boolean),per=60000/q.wpm;
-  d.querySelector('.rdfb').innerHTML='';q.dur=rdShowMs(x.s,q.wpm);
-  if(P.rsvp){let t=0;words.forEach(w=>{const n=Math.max(1,rdWordsIn(w))*per;SES.timers.push(setTimeout(()=>{g.textContent=w},t));t+=n});q.dur=t;SES.timers.push(setTimeout(hidePaced,t))}
-  else{g.textContent=x.s;SES.timers.push(setTimeout(hidePaced,q.dur))}}
-function hidePaced(){const q=SES?.q;if(!q)return;q.stage='hidden';const d=dlg();d.querySelector('.rdglyph').innerHTML='<span class="rdsmall" style="font-size:1rem">…</span>';
-  d.querySelector('.rdfb').innerHTML=`<p>Did you read it all?</p><button class="btn rdnext" data-r="reveal">Show it again (Space)</button>`}
-function reveal(){const q=SES?.q;if(!q||q.done||q.revealed)return;const d=dlg(),x=q.x;
-  if(q.kind==='rv'){if(!q.shown)return;q.ms=performance.now()-q.shown}
-  if(q.kind==='pace'){if(q.stage!=='hidden')return;d.querySelector('.rdglyph').textContent=x.s}
-  q.revealed=true;
-  d.querySelector('.rdfb').innerHTML=`<div class="rdrom">${resc(x.r)}</div>${x.g?`<div class="rdgl">${resc(x.g)}</div>`:''}${q.kind==='rv'?`<p class="rdsmall">${sec(q.ms)} to read. Did you read it right?</p>`:''}
-   <div class="rdmark"><button class="btn" data-r="mark" data-v="0">✗ Missed (K / ←)</button><button class="btn" data-r="mark" data-v="1">✓ Got it (J / →)</button></div>`}
+   <div class="rdfb" aria-live="polite"><button class="btn rdnext" data-r="show">Show it (Space)</button><p class="rdsmall">${wpm} words a minute</p></div>`}
+function showPaced(){const q=SES?.q;if(!q||q.kind!=='pace'||q.stage)return;q.stage='show';const d=dlg();
+  d.querySelector('.rdfb').innerHTML='';q.dur=rdShowMs(q.x.s,rdState(),q.x.sc);d.querySelector('.rdglyph').textContent=q.x.s;SES.timers.push(setTimeout(ask,q.dur))}
+// the sentence is hidden and you pick its meaning (paced practice and the placement check)
+function ask(){const q=SES?.q;if(!q||q.stage==='ask')return;if(q.kind==='rv'){if(!q.shown)return;q.ms=performance.now()-q.shown}q.stage='ask';
+  q.opts=rdMeanOpts(q.x,itemsOf(q.x.sc)(5));const d=dlg();d.querySelector('.rdglyph').innerHTML='<span class="rdsmall" style="font-size:1rem">What did it mean?</span>';
+  d.querySelector('.rdfb').innerHTML=`<div class="rdopts one">${q.opts.map((o,i)=>`<button class="rdopt" data-r="pick" data-i="${i}"><kbd>${i+1}</kbd>${resc(o)}</button>`).join('')}</div><div class="rdans"></div>`}
+function pickMean(i){const q=SES.q;if(q.done||!q.opts[i])return;q.done=true;const x=q.x,ok=q.opts[i]===x.g,R=rdState(),d=dlg();
+  if(q.kind==='rv'){const thr=rdThreshold(R,x.sc,x.lv),{out,it}=rdRecord({id:x.id,sc:x.sc,lv:x.lv,mode:'diag',ok,ms:q.ms,shownAt:q.shownAt});after(x,ok,q.ms,out,rdGrade(it,{ok,ms:q.ms,out,thr,t:rdNow()}))}
+  else{const {it}=rdRecord({id:x.id,sc:x.sc,lv:x.lv,mode:'pace',ok,ms:q.dur,shownAt:rdNow()-q.dur});rdPaceStep(R,x.sc,ok);after(x,ok,q.dur,true,rdGrade(it,{ok,ms:0,out:false,thr:1,t:rdNow()}))}
+  d.querySelectorAll('.rdopt').forEach((b,j)=>{b.disabled=true;if(q.opts[j]===x.g)b.classList.add('ok');else if(j===i)b.classList.add('no')});
+  d.querySelector('.rdglyph').textContent=x.s;
+  if(ok)q.auto=setTimeout(()=>{if(SES&&SES.q===q)nextQ()},900);
+  else d.querySelector('.rdans').innerHTML=`<div class="rdrom">${resc(x.r)}</div><button class="btn rdnext" data-r="next">Next (Space)</button>`}
 function after(x,ok,ms,out,g){const R=rdState();if(SES.q.why==='new')SES.nNew++;SES.k++;SES.recent.push(x.id);SES.res.push({x,ok,ms,out,g});
   if(SES.mode==='set'){const PA=path(SES.sc),i=rdAdvance(R,SES.sc,PA);if(i>SES.si){for(let j=SES.si;j<i;j++)SES.passed.push(PA[j]);SES.prev=PA.slice(0,i).flatMap(s=>s.items);SES.si=i}}sav()}
-function mark(ok){const q=SES?.q;if(!q||q.done||!q.revealed)return;q.done=true;const x=q.x,R=rdState();
-  if(q.kind==='rv'){const thr=rdThreshold(R,x.sc,x.lv),{out,it}=rdRecord({id:x.id,sc:x.sc,lv:x.lv,mode:'diag',ok,ms:q.ms,shownAt:q.shownAt});
-    after(x,ok,q.ms,out,rdGrade(it,{ok,ms:q.ms,out,thr,t:rdNow()}))}
-  else{const {it}=rdRecord({id:x.id,sc:x.sc,lv:x.lv,mode:SES.mode==='diag'?'diag':'pace',ok,ms:q.dur,shownAt:rdNow()-q.dur});rdPaceStep(R,x.sc,ok);
-    after(x,ok,q.dur,true,rdGrade(it,{ok,ms:0,out:false,thr:1,t:rdNow()}))}
-  nextQ()}
-function pick(i){const q=SES?.q;if(!q||q.kind!=='mc'||q.done||!q.shown)return;q.done=true;const ms=performance.now()-q.shown,o=q.opts[i],x=q.x,ok=o.r===x.r,R=rdState();
+function pick(i){const q=SES?.q;if(q&&q.stage==='ask')return pickMean(i);if(!q||q.kind!=='mc'||q.done||!q.shown)return;q.done=true;const ms=performance.now()-q.shown,o=q.opts[i],x=q.x,ok=o.r===x.r,R=rdState();
   if(SES.mode==='funtry'){const d=dlg();d.querySelectorAll('.rdopt').forEach((b,j)=>{b.disabled=true;if(q.opts[j].r===x.r)b.classList.add('ok');else if(j===i)b.classList.add('no')});
     const h=funHints(x.r);d.querySelector('.rdfb').innerHTML=`${ok?'✓ Right':`✗ ${say(x,'big')} is <b>${resc(x.r)}</b>`}${h.length?`<p class="rdsmall">${h.map(resc).join('<br>')}</p>`:''}<button class="btn rdnext" data-r="next">Next (Space)</button>`;return}
   if(SES.mode==='fun'){SES.res.push({x,ok,ms});if(ok){SES.pts+=x.lv;if(++SES.run>=3&&SES.L<4){SES.L++;SES.run=0}}else{SES.run=0;SES.L=Math.max(1,SES.L-1)}SES.top=Math.max(SES.top,SES.L);
     const d=dlg();d.querySelectorAll('.rdopt').forEach((b,j)=>{b.disabled=true;if(q.opts[j].r===x.r)b.classList.add('ok');else if(j===i)b.classList.add('no')});
     d.querySelector('.rdfb').innerHTML=ok?`✓ ${sec(ms)}`:`${say(x,'big')} is <b>${resc(x.r)}</b>`;q.auto=setTimeout(()=>{if(SES&&SES.q===q)nextQ()},ok?250:1100);return}
-  const thr=rdThreshold(R,x.sc,x.lv);const {out,it}=rdRecord({id:x.id,sc:x.sc,lv:x.lv,mode:SES.mode==='diag'?'diag':'mc',ok,ms,shownAt:q.shownAt,picked:o.s,shown:x.s});
+  const thr=rdThreshold(R,x.sc,x.lv,x.s);const {out,it}=rdRecord({id:x.id,sc:x.sc,lv:x.lv,mode:SES.mode==='diag'?'diag':'mc',ok,ms,shownAt:q.shownAt,picked:o.s,shown:x.s});
   const g=rdGrade(it,{ok,ms,out,thr,t:rdNow()});after(x,ok,ms,out,g);
   if(!ok){const k=x.s+' → '+o.s;SES.conf[k]=(SES.conf[k]||0)+1}
   const d=dlg();d.querySelectorAll('.rdopt').forEach((b,j)=>{b.disabled=true;if(q.opts[j].r===x.r)b.classList.add('ok');else if(j===i)b.classList.add('no')});
@@ -1790,7 +1833,7 @@ function pick(i){const q=SES?.q;if(!q||q.kind!=='mc'||q.done||!q.shown)return;q.
 async function diagDone(){const s=SES,R=rdState(),r=rdDiagResult(s.res);SES=null;R.diag[s.sc]={at:rdNow(),lv:r.lv};const before=R.unl[s.sc]||1;rdOpenLevel(R,s.sc,r.open);if(r.open>1){await ensure(s.sc);rdJumpTo(R,s.sc,path(s.sc),r.open)}sav();
   const d=dlg();d.innerHTML=`<div class="rdtop"><h3>Placement check · ${RD_SC[s.sc].name}</h3><button class="btn ghost" data-r="close">Close</button></div>
   <table class="rdsum"><tr><th>Level</th><th>Right</th><th>Median time</th></tr>${[1,2,3,4,5].map(l=>{const v=r.lv[l];return v?`<tr><td>${l} · ${RD_LV[l]}</td><td>${v.ok}/${v.n}</td><td>${sec(v.med)}</td></tr>`:''}).join('')}</table>
-  <p>${(R.unl[s.sc]||1)>before?`Opened up to <b>${RD_LV[R.unl[s.sc]]}</b>: you read the levels below it at 85% or better.`:`Start with <b>${RD_LV[R.unl[s.sc]||1]}</b>.`} The slowest level above is where practice pays most.</p>
+  <p>${(R.unl[s.sc]||1)>before?`Opened up to <b>${RD_LV[R.unl[s.sc]]}</b>: you read the levels below it well and quickly.`:`Start with <b>${RD_LV[R.unl[s.sc]||1]}</b>.`} The slowest level above is where practice pays most.</p>
   <button class="btn rdgo" data-r="home">Back</button>`}
 function funDone(){if(!SES||SES.mode!=='fun')return;funStop();stopTimers();const s=SES;SES=null;const b=(P.best||(P.best={}))[s.sc],nb=s.pts>0&&(!b||s.pts>b.pts);if(nb){P.best[s.sc]={pts:s.pts,at:rdNow()};putP()}
   const right=s.res.filter(r=>r.ok).length,rows=[1,2,3,4].map(l=>{const a=s.res.filter(r=>r.x.lv===l);if(!a.length)return '';const ok=a.filter(r=>r.ok);return `<tr><td>${l} · ${RD_LV[l]}</td><td>${ok.length}/${a.length}</td><td>${sec(rdMedian(ok.map(r=>r.ms)))}</td></tr>`}).join('');
@@ -1808,9 +1851,9 @@ function summary(){const s=SES;stopTimers();SES=null;if(!s||!s.res.length)return
   const conf=Object.entries(s.conf).sort((a,b)=>b[1]-a[1]).slice(0,6);
   const PA=path(s.sc),st=PA[s.si],pr=st?rdStageProg(R,st):null;
   dlg().innerHTML=`<div class="rdtop"><h3>Set done</h3><button class="btn ghost" data-r="close">Close</button></div>
-  ${s.passed.length?`<div class="fb">✓ Passed: ${s.passed.map(p=>resc(p.name)).join(', ')}.${st?` Next: <b>${resc(st.name)}</b>.`:' That was the last stage.'}</div>`:st?`<div class="rdnote"><b>${resc(st.name)}</b>: ${pr.m} of ${pr.n} mastered, ${pr.fl} quick. <div class="rdchips">${st.items.map(x=>chip(R,x)).join('')}</div><span class="rdsmall">Green = mastered. One or two more sets usually does it.</span></div>`:''}
+  ${s.passed.length?`<div class="fb">✓ Passed: ${s.passed.map(p=>resc(p.name)).join(', ')}.${st?` Next: <b>${resc(st.name)}</b>.`:' That was the last stage.'}</div>`:st?`<div class="rdnote"><b>${resc(st.name)}</b>: ${st.lv===5?`${pr.m} of ${pr.n} read.`:`${pr.m} of ${pr.n} mastered, ${pr.fl} quick. <div class="rdchips">${st.items.map(x=>chip(R,x)).join('')}</div><span class="rdsmall">Green = mastered. One or two more sets usually does it.</span>`}</div>`:''}
   <table class="rdsum"><tr><td>Answered</td><td>${res.length} (${s.nNew} new)</td></tr><tr><td>Right</td><td>${ok} · ${Math.round(100*ok/res.length)}%</td></tr>
-  ${res.every(r=>r.x.lv===5)?`<tr><td>Pace now</td><td>${rdPaceOf(R,s.sc)} words a minute</td></tr>`:`<tr><td>Fluent</td><td>${fl}</td></tr><tr><td>Median time (right answers)</td><td>${sec(med)}</td></tr>${res.length>timed.length?`<tr><td>Not timed</td><td>${res.length-timed.length} (over 10 s or you switched away)</td></tr>`:''}`}</table>
+  ${res.some(r=>r.x.lv===5)?`<tr><td>Pace now</td><td>${rdPaceOf(R,s.sc)} words a minute</td></tr>`:`<tr><td>Fluent</td><td>${fl}</td></tr><tr><td>Median time (right answers)</td><td>${sec(med)}</td></tr>${res.length>timed.length?`<tr><td>Not timed</td><td>${res.length-timed.length} (over 10 s or you switched away)</td></tr>`:''}`}</table>
   ${s.mode!=='pace'&&slowest.length?`<h4>Slowest</h4><div>${slowest.map(v=>`<span class="rdpill">${say(v.x)} ${resc(v.x.r)} · ${(v.ms/1000).toFixed(1)} s</span>`).join('')}</div>`:''}
   ${conf.length?`<h4>Mixed up (shown → what you picked)</h4><div>${conf.map(([k,n])=>`<span class="rdpill" style="font-family:${FONT}">${resc(k)}${n>1?' ×'+n:''}</span>`).join('')}</div><p class="rdsmall">Pairs you mix up are used as the wrong options from now on.</p>`:''}
   <button class="btn rdgo" data-r="go">Next set (Space)</button><button class="btn ghost rdnext" data-r="home">Back</button>`;SUMM=true}
@@ -1839,7 +1882,7 @@ async function stats(){const d=dlg(),sc=P.sc;await ensure(sc);const R=rdState(),
   <table class="rdsum"><tr><th>Level</th><th>Seen</th><th>Fluent</th><th>Right</th><th>Median</th></tr>${rows}</table>
   <p class="rdsmall">Fluent: share of the items you've seen that were right and quick last time. Right: all answers so far.</p>
   ${charts||'<p class="rdsmall">Charts appear after two days of practice.</p>'}
-  ${ph.length?'<h4>Phrases: pace (words a minute)</h4>'+spark(ph,v=>Math.round(v)+'','Phrase pace'):''}
+  ${ph.length?'<h4>Sentences: pace (words a minute)</h4>'+spark(ph,v=>Math.round(v)+'','Sentence pace'):''}
   ${R.diag[sc]?.lv?`<h4>Placement check, ${new Date(R.diag[sc].at).toLocaleDateString()}</h4><div>${Object.entries(R.diag[sc].lv).map(([l,v])=>`<span class="rdpill">${RD_LV[l]}: ${v.ok}/${v.n}${v.med?' · '+sec(v.med):''}</span>`).join('')}</div>`:''}
   <div id="rdchecks"></div>
   <h4>Mixed up most (shown → picked)</h4>${conf.length?`<div>${conf.map(c=>`<span class="rdpill" style="font-family:${FONT}">${resc(c.a)} → ${resc(c.b)}${c.c>1?' ×'+c.c:''}</span>`).join('')}</div>`:'<p class="rdsmall">Nothing yet.</p>'}
@@ -1857,14 +1900,12 @@ async function undoCheck(sc,start){const log=await rdLogAll().catch(()=>[]),c=rd
 async function onClick(e){const b=e.target.closest('[data-r]');if(!b)return;const r=b.dataset.r,v=b.dataset.v,R=rdState();
   if(r==='close'){dlg().close();return}
   if(r==='sc'&&RD_IDS.includes(v)){P.sc=v;putP();return home()}if(r==='ssc'&&RD_IDS.includes(v)){P.sc=v;putP();return stats()}
-  if(r==='rsvp'){P.rsvp=v==='1';putP();return home()}
   if(r==='fs'){P.fs=Math.min(1.8,Math.max(.6,Math.round((P.fs+(+v)*.1)*10)/10));putP();return home()}
-  if(r==='flu'){R.set={...R.set,fluent:+v,at:rdNow()};R.at=rdNow();sav();return home()}
   SUMM=false;FUNDONE=false;FUNINTRO=false;if(r==='taught')return nextQ();if(r==='go')return startSes();if(r==='diag')return startDiag();if(r==='home')return home();if(r==='stats')return stats();
   if(r==='stop'){stopTimers();if(!SES)return home();if(SES.mode==='fun'||SES.mode==='funtry'){funStop();SES=null;return home()}if(SES.mode==='diag'){SES=null;return home('Placement check stopped. Answers so far still count for practice; no levels were changed.')}return SES.res.length?summary():home()}
   if(r==='undiag?')return checksList(P.sc,+v);if(r==='undiag')return undoCheck(P.sc,+v);
   if(r==='fun')return funIntro();if(r==='funstart')return startFun();if(r==='funtry')return funTry();
-  if(r==='pick')return pick(+b.dataset.i);if(r==='read'||r==='reveal')return reveal();if(r==='show')return showPaced();if(r==='mark')return mark(v==='1');
+  if(r==='pick')return pick(+b.dataset.i);if(r==='read')return ask();if(r==='show')return showPaced();
   if(r==='next'){clearTimeout(SES?.q?.auto);return nextQ()}
   if(r==='exp'){rdDownload(await rdExport());return}
   if(r==='imp'){const f=document.getElementById('rdfile');f.onchange=async()=>{try{const x=await rdImport(JSON.parse(await f.files[0].text()));home(`Imported: ${x.added} answers added, ${x.items} items now tracked.`)}catch(err){home('Import failed: '+resc(err.message))}};f.click()}}
@@ -1875,10 +1916,9 @@ function onKey(e){if(e.ctrlKey||e.metaKey||e.altKey)return;if(e.key!=='Escape')e
   if(sp0&&!SES&&SUMM){e.preventDefault();SUMM=false;return startSes()}
   if(!SES||!SES.q)return;const q=SES.q;
   if(e.target.tagName==='BUTTON'&&(k===' '||k==='Enter'))e.preventDefault();  // Space must never also click a focused button
-  const sp=k===' '||k==='Enter',yes=k==='j'||k==='J'||k==='ArrowRight',no=k==='k'||k==='K'||k==='ArrowLeft';
-  if(q.kind==='mc'){if(/^[1-4]$/.test(k)&&!q.done){e.preventDefault();pick(+k-1)}else if(sp&&q.done){e.preventDefault();clearTimeout(q.auto);nextQ()}return}
-  if(sp){e.preventDefault();if(q.kind==='pace'&&!q.stage)return showPaced();if(!q.revealed)return reveal();return}
-  if((yes||no)&&q.revealed&&!q.done){e.preventDefault();mark(yes)}}
+  const sp=k===' '||k==='Enter';
+  if(q.kind==='mc'||q.stage==='ask'){if(/^[1-4]$/.test(k)&&!q.done){e.preventDefault();pick(+k-1)}else if(sp&&q.done){e.preventDefault();clearTimeout(q.auto);nextQ()}return}
+  if(sp){e.preventDefault();if(q.kind==='rv')return ask();if(!q.stage)return showPaced()}}
 
 // ---------- Practice hub → Reading ----------
 EXT.phubCount=(prev=>(k,...a)=>k==='read'?1+(+(prev?prev(k,...a):0)||0):prev?prev(k,...a):'')(EXT.phubCount);

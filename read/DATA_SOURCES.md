@@ -7,7 +7,7 @@ These files ship inside the apps (`read/` next to `index.html`), so each one's s
 | `words-hi.json` | 3,000 most frequent Hindi words | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave: word counts from the OpenSubtitles 2018 Hindi subtitles (`content/2018/hi/hi_full.txt`) | CC BY-SA 4.0 (the list's content); MIT (its code) |
 | `words-gu.json` | 3,000 most frequent Gujarati words | Counted by us from the Gujarati Wikipedia articles dump (`guwiki-latest-pages-articles.xml.bz2`, December 2026) with `tools/wiki_counts.py` | Wikipedia text: CC BY-SA 4.0. The counts are derived data under the same licence. |
 | `words-pa.json` | 3,000 most frequent Punjabi (Gurmukhi) words | Counted by us from the Punjabi Wikipedia articles dump (`pawiki-latest-pages-articles.xml.bz2`, December 2026) with `tools/wiki_counts.py` | as above |
-| `phrases-hi.txt`, `phrases-gu.txt`, `phrases-pa.txt` | 50 short everyday sentences each | **Generated** by Claude for this app (20 December 2026), not taken from any source | no outside rights |
+| `phrases-hi.txt`, `phrases-gu.txt`, `phrases-pa.txt` | 135, 302 and 80 short everyday sentences, each with near-miss meanings | **Generated** by Claude for this app (20 and 22 December 2026), not taken from any source | no outside rights |
 | `drop.txt` | words left out of every list (insults, sexual words) | hand-written | — |
 
 ## What is generated rather than sourced
@@ -44,4 +44,4 @@ These files ship inside the apps (`read/` next to `index.html`), so each one's s
 
 ## Adding your own text
 
-To add your own text, append lines to a `phrases-*.txt` file in the form `text | meaning`, or add a new file named `phrases-<code>-<anything>.txt` (for example `phrases-gu-lyrics.txt`) in the same format. The build lists every such file in `index.json`, so nothing in the code needs to change.
+To add your own text, append lines to a `phrases-*.txt` file in the form `text | meaning` (near misses as `{right|wrong}` inside the meaning; without them, other sentences' meanings are used), or add a new file named `phrases-<code>-<anything>.txt` (for example `phrases-gu-lyrics.txt`) in the same format. The build lists every such file in `index.json`, so nothing in the code needs to change.
