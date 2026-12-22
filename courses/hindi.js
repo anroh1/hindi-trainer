@@ -126,7 +126,7 @@ function lgVocab(spec){if(!spec||!spec.length)return;if(!STR.V)STR.V='Vocabulary
     const table=`<table class="vtab"><tbody>${W.map(([w,m])=>`<tr><td>${LG.sc(w)}</td><td>${rm(LG.rom(w))}</td><td>${m}</td></tr>`).join('')}</tbody></table>`;
     const g1=(x,n)=>mcq(sayQ(x[0],`${LG.sc(x[0])}: what does it mean?`),x[1],n===0?far(x[1]):others(x[1],M),[`${LG.sc(x[0])} (${rm(LG.rom(x[0]))}) = ${x[1]}.`]),
       g2=x=>mcq(`Which is <b>${x[1]}</b>?`,LG.sc(x[0]),others(x[0],S,W.filter(r=>r[1]===x[1]).map(r=>r[0])).map(w=>LG.sc(w)),[`${x[1]} = ${LG.sc(x[0])} (${rm(LG.rom(x[0]))}).`]);
-    const kp=[{n:'Word → meaning',t:`New words for <b>${Y.n}</b>. Learn these first: the lesson uses them. Tap a word to hear it.${table}`,noEx:1,list:table,items:W,cover:2,gi:g1,g:()=>g1(pick(W))},
+    const kp=[{n:'Word → meaning',t:`New words for <b>${Y.n}</b>. Learn these first: the lesson uses them. Tap a word to hear it.${table}`,noEx:1,list:table,items:W,cover:2,gi:g1,g:()=>g1(pick(W),0)},
       {n:'Meaning → word',t:`Now the other way: pick the ${LG.name} for the meaning.${table}`,noEx:1,list:table,items:W,cover:1,gi:g2,g:()=>g2(pick(W))}];
     T.splice(y,0,{id:v.id,s:'V',n:v.n,pre:v.pre.slice(),enc:{},vocab:1,fo:v.f,chk:'You know every word in the list, both ways.',kp})}}
 globalThis.EXT=Object.assign(globalThis.EXT||{},{teach:lgTeachWords,fb:lgFbSay});

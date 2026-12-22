@@ -13,19 +13,46 @@ const FLOW={};for(const t of T){const f={};const go=(id,w)=>{for(const [e,x] of 
 const UP={};for(const t of T)for(const [e,w] of Object.entries(FLOW[t.id]))(UP[e]=UP[e]||{})[t.id]=w;
 
 const DAY=864e5,HR=36e5,KEY=MOD.key,EXAM=MOD.exam?new Date(MOD.exam).getTime():0,NOEX=!MOD.exam,MOCKN=MOD.mock?.name||'Mock test';
-const Ivl=r=>(MOD.ivl||1)*2**(Math.max(0,r)-1);           // days
+// Deadline (our choice): with an exam ahead, no review gap is longer than half the time left (never under a day), so gaps tighten as it nears
+// and everything learned comes round again before it. Without a date, or once it has passed, gaps grow freely.
+const LEFT_SHARE=MOD.leftShare||1/2,gapCap=()=>{const d=(EXAM-Date.now())/DAY;return EXAM&&d>0?Math.max(1,d*LEFT_SHARE):Infinity};
+const Ivl=r=>Math.min((MOD.ivl||1)*2**(Math.max(0,r)-1),gapCap());           // days
 let S=fresh();
 function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null}}
+// Language courses (our choice): however fast the learner, the first gaps only double (about 1, 2, 4, 8, 16 days). A new language is thousands of small,
+// weakly linked items, so later work refreshes fewer of them than in maths. After EARLY passes' worth, speed stretches the gaps again.
+const EARLY=MOD.early??(MOD.lang?4:0);
+const effRep=s=>{const sp=Math.max(1,s.speed||1),n=(s.rep-1)/sp;return !EARLY||s.rep<=1?s.rep:n<EARLY?1+n:s.rep-EARLY*(sp-1)};
+const ivlOf=s=>Ivl(effRep(s));
 const st=id=>S.t[id]||(S.t[id]={st:'new',rep:0,mem:0,last:0,speed:0,fails:{},failAt:0});
 const learned=id=>S.t[id]?.st==='learned';
-const memNow=(id,t=Date.now())=>{const s=S.t[id];if(!s||s.st!=='learned')return 0;return s.mem*.5**(((t-s.last)/DAY)/Ivl(s.rep))};
-const dueAt=id=>{const s=S.t[id];if(!s||s.st!=='learned')return Infinity;if(s.mem<=.5)return s.last;return s.last+Ivl(s.rep)*Math.log2(s.mem/.5)*DAY};
+const memNow=(id,t=Date.now())=>{const s=S.t[id];if(!s||s.st!=='learned')return 0;return s.mem*.5**(((t-s.last)/DAY)/ivlOf(s))};
+const dueAt=id=>{const s=S.t[id];if(!s||s.st!=='learned')return Infinity;return s.last+ivlOf(s)*Math.log2(Math.max(s.mem,.001)/.5)*DAY}  // below .5 it is already overdue, by how much it has faded;
 const isDue=(id,t=Date.now())=>learned(id)&&dueAt(id)<=t;
 // MOD.gate: strands are taught in STR order; a topic opens only once every topic in earlier strands is mastered
 const GATE=MOD.gate?Object.fromEntries(T.map(t=>[t.id,Object.keys(STR).indexOf(t.s)])):null;
 const gateOK=id=>!GATE||T.every(x=>GATE[x.id]>=GATE[id]||learned(x.id));
 const gateWait=id=>GATE?T.filter(x=>GATE[x.id]<GATE[id]&&!learned(x.id)):[];
 const frontier=id=>!learned(id)&&TOP[id].pre.every(learned)&&gateOK(id);
+//<balance>
+// Strand balance (language courses, whose strands are skills that grow side by side; an exam course's are units, a few lessons each. MOD.balance = how far ahead a strand may get, our choice). A strand's progress is the share of its own lessons
+// learned, leaving out word lessons (they count towards the lesson they serve) and shared groundwork (what most other strands' first lessons need,
+// i.e. the script). A lesson waits while its strand is more than BAL (or 1.5 lessons, in a short strand) ahead of the furthest-behind one, unless that strand needs the lesson for its own next one.
+const BAL=MOD.balance??(MOD.lang?.1:0);
+const strandOf=id=>TOP[id].vocab?TOP[TOP[id].fo].s:TOP[id].s;
+const ancOf=(id,ok=()=>true)=>{const o=new Set,q=[id];while(q.length)for(const p of TOP[q.pop()].pre)if(!o.has(p)&&ok(p)){o.add(p);q.push(p)}return o};
+const BSTR=BAL?(()=>{const ks=[...new Set(T.filter(t=>!t.vocab).map(t=>t.s))],first=ks.map(k=>ancOf(T.find(t=>t.s===k&&!t.vocab).id));
+  return Object.fromEntries(ks.map(k=>[k,T.filter(t=>t.s===k&&!t.vocab&&first.filter(a=>a.has(t.id)).length<=(ks.length-1)/2).map(t=>t.id)]))})():{};
+const strandProg=()=>Object.fromEntries(Object.entries(BSTR).filter(([,v])=>v.length).map(([k,v])=>[k,v.filter(learned).length/v.length]));
+const begun=id=>typeof S!=='undefined'&&!!S.t[id]&&(S.t[id].st==='failed'||!!S.t[id].demoted);   // failed or un-mastered: it comes back whatever the balance
+function heldBack(){const held=new Set;if(!BAL)return held;const P=strandProg(),V=Object.values(P);if(!V.length)return held;const min=Math.min(...V),un=p=>!learned(p),need=new Set;
+  // what a lesson still needs: everything unlearned under it, plus the numbered word lessons that come before those
+  const under=id=>{const o=new Set([id]),q=[id];while(q.length){const t=TOP[q.pop()],ps=t.vocab?[...t.pre,...T.slice(0,T.indexOf(t)).filter(y=>y.vocab&&y.fo===t.fo).map(y=>y.id)]:t.pre;for(const p of ps)if(un(p)&&!o.has(p)){o.add(p);q.push(p)}}return o};
+  // the furthest-behind strand's next lesson: of those it could go for, the one that pushes the other strands ahead least
+  for(const k of Object.keys(P))if(P[k]===min){let b=null;for(const id of BSTR[k])if(un(id)){const u=under(id),top=Math.max(...Object.keys(P).filter(j=>j!==k).map(j=>P[j]+BSTR[j].filter(x=>u.has(x)).length/BSTR[j].length),0);if(!b||top<b.top-1e-9||(top<b.top+1e-9&&u.size<b.u.size))b={u,top}}if(b)b.u.forEach(x=>need.add(x))}
+  for(const t of T){const k=strandOf(t.id);if(frontier(t.id)&&P[k]-min>Math.max(BAL,1.5/BSTR[k].length)&&!need.has(t.id)&&!begun(t.id))held.add(t.id)}
+  return held}
+//</balance>
 // Learning speed per learner-topic (TMAW ch. 29). A new topic starts from its neighbourhood: its learned prerequisites (weighted double)
 // and the learned topics in its strand. Results then move it (rep), and each result also nudges the topics linked to it by encompassings.
 function speedOf(id){const s=st(id);if(s.speed)return s.speed;let a=0,n=0;const pre=TOP[id].pre;
@@ -49,19 +76,22 @@ function evidence(id,w,firm){const hit=[[id,w],...Object.entries(FLOW[id]||{}).m
 // FIRe: explicit repetition
 function rep(id,raw,quality){const s=st(id),t=Date.now(),mn=memNow(id,t),failed=raw<0?1:0;
   let d=raw;if(!failed&&s.st==='learned')d*=clamp((1-mn)/.5,0,1);           // early-review discount
-  const over=s.st==='learned'?((t-s.last)/DAY)/Ivl(s.rep):0,decay=1+Math.max(0,over-1)*.5;
+  const over=s.st==='learned'?-Math.log2(Math.max(mn,.001)):0,decay=1+Math.max(0,over-1)*.5;
   const sp=speedOf(id),tgt=failed?.6:quality>=1?1.5:1;s.speed=clamp(sp*.7+tgt*.3,.5,2);  // recency-weighted: recent results count most
   for(const [e,w] of Object.entries(failed?(UP[id]||{}):(FLOW[id]||{}))){const z=S.t[e];if(z&&z.st==='learned'&&z.speed)z.speed=clamp(z.speed+(tgt-z.speed)*.1*w,.5,2)} // right answers vouch for the simpler skills inside, misses count against the harder ones built on it
-  s.rep=Math.max(0,s.rep+sp*decay**failed*d);
-  if(prodHeld(id))s.rep=Math.min(s.rep,PROD_REP);
-  s.mem=failed?.75:memAfter(mn,raw);s.last=t;s.st='learned'; // a pass always leaves memory above the review line, more for a stronger pass
+  const was=s.rep;s.rep=Math.max(0,s.rep+sp*decay**failed*d);
+  if(prodHeld(id))s.rep=Math.min(s.rep,Math.max(was,PROD_REP));   // held back, but never set back by a pass
+  s.mem=failed?failMem(s):memAfter(mn,raw);s.last=t;s.st='learned'; // a pass always leaves memory above the review line, more for a stronger pass
   if(!failed)flowDown(id,raw>0?raw:0,t);else flowUp(id,t)}
 // implicit credit: the explicit update scaled by the encompassing weight w, so a full encompassing (w=1) is a full repetition and partial ones fade.
 // Discounted when early (high memory); topics with speed < 1 get none and are reviewed explicitly.
+// a miss brings the topic back within FAIL_DAYS (our choice), however long its gap had grown
+const FAIL_DAYS=1,failMem=s=>.5*2**Math.min(.585,FAIL_DAYS/ivlOf(s));
 const memAfter=(mn,raw)=>Math.min(1,Math.max(mn+raw,.5+.5*raw));
 const implicitMem=(mn,raw,w)=>mn+w*Math.max(0,memAfter(mn,raw)-mn);
-function flowDown(id,raw,t){for(const [e,w] of Object.entries(FLOW[id])){const z=S.t[e];if(!z||z.st!=='learned'||(z.speed||1)<1)continue;const mn=memNow(e,t);const d=w*raw*clamp((1-mn)/.5,0,1);z.rep+=(z.speed||1)*d;z.mem=implicitMem(mn,raw,w);z.last=t}}
-function flowUp(id,t){for(const [p,w] of Object.entries(UP[id]||{})){const z=S.t[p];if(!z||z.st!=='learned')continue;z.mem=memNow(p,t)*(1-.5*w);z.last=t}}
+function flowDown(id,raw,t){for(const [e,w] of Object.entries(FLOW[id])){const z=S.t[e];if(!z||z.st!=='learned'||(z.speed||1)<1||z.cond)continue;const mn=memNow(e,t);const d=w*raw*clamp((1-mn)/.5,0,1),was=z.rep;z.rep+=(z.speed||1)*d;if(prodHeld(e))z.rep=Math.min(z.rep,Math.max(was,PROD_REP));z.mem=implicitMem(mn,raw,w);z.last=t}}
+const unmaster=s=>{s.cond=0;s.st='new';s.rep=0;s.mem=0;s.ev=0;s.pd=[];s.last=s.demoted=Date.now();s.rfail=0};
+function flowUp(id,t){for(const [p,w] of Object.entries(UP[id]||{})){const z=S.t[p];if(!z||z.st!=='learned')continue;z.rep=Math.max(0,z.rep-.5*w*(z.speed||1));z.mem=memNow(p,t)*(1-.5*w);z.last=t}}   // the gap shrinks too: lower memory alone would earn the next pass full credit
 // XP: the ONE place amounts live. Task cards show these and the awards pay them, so they can't drift apart.
 const QUIZ_N=8;  // questions in a normal quiz (its card shows XP.quizQ per question; a mock test pays XP.mockQ)
 const XP={lessonDone:3,wordsDone:1,lessonPart:2,reviewQ:1,review:5,quizQ:1,mockQ:2,diag:1,perfect:1,rush:3};
@@ -70,6 +100,9 @@ const doneXP=id=>TOP[id].vocab?XP.wordsDone:XP.lessonDone;  // word lessons are 
 // Blowing off = at least RUSH_N wrong answers in one task, each sent within RUSH_S seconds of the question appearing.
 const RUSH_S=MOD.rushS??4,RUSH_N=MOD.rushN??3;
 const rushed=(c,t0)=>{if(Date.now()-(t0||Date.now())<RUSH_S*1e3)c.rush=(c.rush||0)+1};
+// XP already paid for this topic since its last finished lesson or review: leaving half-way and starting again pays nothing twice
+function openXP(id){let x=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.id!==id)continue;if(l.k!=='q')break;x+=l.xp||0}return x}
+const partXP=c=>(c.pxp||0)<=XP.lessonPart&&openXP(c.id)<XP.lessonPart*TOP[c.id].kp.length?1:0;
 const rushPen=c=>(c.rush||0)>=RUSH_N?XP.rush:0;
 const rushNote=c=>rushPen(c)?` ${c.rush} wrong answers came in under ${RUSH_S} seconds, so this cost ${XP.rush} XP. Work each one out properly, on paper if it helps.`:'';
 function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});if(S.log.length>500)S.log.splice(0,S.log.length-500);S.xp+=xp}
@@ -78,22 +111,30 @@ function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});if(S.log.lengt
 const REV_CAP=MOD.revCap??3,  // at most 3 reviews in a row, so at least ~25% of tasks are lessons (TMAW ch. 22)
      LIST_CAP=5,REV_NEED=3; // fallback review size
 // Repetition compression: the due reviews a task would knock out with its implicit credit, assuming an ordinary pass
-// (raw .75 for a review, 1 for a finished lesson). Knocked out = memory left clearly above the review line (> .6).
+// (raw .75 for a review, 1 for a finished lesson). Knocked out = memory left clearly above the review line (> .6) by a task that
+// practises at least half of it (w >= .5). A smaller overlap delays a review that isn't due yet but never replaces a due one.
 const RAW_PASS=.75;
-const knocks=(id,raw,t=Date.now())=>Object.entries(FLOW[id]||{}).filter(([e,w])=>{const z=S.t[e];return z&&z.st==='learned'&&(z.speed||1)>=1&&isDue(e,t)&&implicitMem(memNow(e,t),raw,w)>.6}).map(([e])=>e);
+const knocks=(id,raw,t=Date.now())=>Object.entries(FLOW[id]||{}).filter(([e,w])=>{const z=S.t[e];return w>=.5&&z&&z.st==='learned'&&(z.speed||1)>=1&&isDue(e,t)&&implicitMem(memNow(e,t),raw,w)>.6}).map(([e])=>e);
 // review length scales with the lesson: about one question per 5 it had at best case, 3 to 5 (Math Academy: 3-5). Pass = that many right; fail = revWL wrong.
 const revSize=id=>clamp(Math.ceil(TOP[id].kp.reduce((a,k)=>a+kpBest(k),0)/5),3,5);
 const revWL=n=>n<=3?3:Math.ceil(n/2)+1;
 // reviews done back to back since the last lesson, quiz or mock (question entries don't break the run)
 function revRun(){let n=0;for(let i=S.log.length-1;i>=0;i--){const k=S.log[i].k;if(k==='q'||k==='diag')continue;if(k==='review'){n++;continue}break}return n}
+// lessons done back to back since the last review or quiz
+const FIX_MAX=3;   // a stuck lesson queues at most this many repair reviews, the most faded first (our choice)
+const LES_CAP=3,BACKLOG=5;   // our choice
+function lesRun(){let n=0;for(let i=S.log.length-1;i>=0;i--){const k=S.log[i].k;if(k==='lesson')n++;else if(k==='review'||k==='quiz')break}return n}
 // Word lessons: a long word list is cut into (1/3), (2/3)…; only the next one is offered. A catch-up one (its lesson is already mastered and nothing still to learn needs it) goes after the lessons that lead somewhere new.
 const queued=id=>{const t=TOP[id];return !!t.vocab&&T.slice(0,T.indexOf(t)).some(y=>y.vocab&&y.fo===t.fo&&!learned(y.id)&&!cool(y.id))};
 const catchUp=id=>TOP[id].vocab&&learned(TOP[id].fo)&&!T.some(y=>y.pre.includes(id)&&!learned(y.id))?1:0;
-const offer=id=>frontier(id)&&!cool(id)&&!queued(id);
+const open1=id=>frontier(id)&&!cool(id)&&!queued(id)&&!(S.t[id]?.st==='failed'&&TOP[id].pre.some(p=>S.remed.includes(p)));   // stuck twice: its repair reviews come first
+let HELD=new Set;   // refreshed by nextTask; lessons waiting for the other strands. If a failed lesson's pause leaves nothing else, they open again
+const setHeld=()=>{HELD=heldBack();if(HELD.size&&!T.some(x=>open1(x.id)&&!HELD.has(x.id)))HELD=new Set};
+const offer=id=>open1(id)&&!HELD.has(id);
 function lessonPick(){const t=Date.now(),due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);let best=null;
   for(const x of T)if(offer(x.id)){const c=due.filter(d=>(FLOW[x.id][d]||0)>=.5).length,sc=c*10-catchUp(x.id)*8-DEPTH[x.id]+Math.log2(1+CORE[x.id])-(S.t[x.id]?.st==='failed'?4:0);if(!best||sc>best.sc)best={id:x.id,sc}}
   return best&&best.id}
-function nextTask(){const t=Date.now();S.remed=S.remed.filter(learned);
+function nextTask(){const t=Date.now();setHeld();S.remed=S.remed.filter(learned);
   if(quizDue())return {type:'quiz',why:`You've earned ${xpSinceQuiz()} XP since your last quiz. Time for a timed, mixed check with no notes. Lessons and reviews wait until it's done.`};
   {const rr=revRun(),lp=rr>=REV_CAP&&lessonPick();if(lp)return {type:'lesson',id:lp,cap:rr,why:`You've done ${rr} reviews in a row, so here's something new. Your reviews are still listed below and will keep.`}}
   if(S.remed.length)return {type:'review',id:S.remed[0],why:'Remedial review: this is a key prerequisite for something you got stuck on.'};
@@ -102,7 +143,7 @@ function nextTask(){const t=Date.now();S.remed=S.remed.filter(learned);
   if(due.length){let best=null;for(const id of due){const c=covers(id,true),od=t-dueAt(id);if(!best||c>best.c||(c===best.c&&od>best.od))best={id,c,od,type:'review'}}
     for(const x of T)if(offer(x.id)){const c=covers(x.id,false);if(c>best.c)best={id:x.id,c,type:'lesson'}}
     return best.type==='lesson'?{type:'lesson',id:best.id,why:`New lesson. It also refreshes ${best.c} due review${best.c>1?'s':''}, which saves you doing them separately.`}:{type:'review',id:best.id,why:best.c>1?`Review due. Passing it also counts for ${best.c-1} other due topic${best.c>2?'s':''}.`:'Review due. Your memory of this is starting to fade, which is when a review strengthens it most.'}}
-  const fr=T.filter(x=>frontier(x.id)&&!queued(x.id));let best=null,bs=-1e9;const rec=S.recent.slice(-2);
+  const fr=T.filter(x=>frontier(x.id)&&!queued(x.id)&&!HELD.has(x.id));let best=null,bs=-1e9;const rec=S.recent.slice(-2);
   for(const x of fr){let sc=0;if(cool(x.id))sc-=100;else if(S.t[x.id]?.st==='failed')sc-=4;sc-=catchUp(x.id)*8;if(!rec.includes(x.s))sc+=3;sc-=DEPTH[x.id]*.5;sc+=Math.log2(1+CORE[x.id])*.5;for(const [e,w] of Object.entries(FLOW[x.id]))if(learned(e)&&memNow(e,t)<.65)sc+=2*w;if(sc>bs){bs=sc;best=x}}
   if(best&&bs>-50)return {type:'lesson',id:best.id,why:`New topic on your frontier: you've mastered all its prerequisites.${rec.includes(best.s)?'':' It\'s from a different strand than your last task, so similar topics don\'t blur together.'}`};
   if(best)return {type:'wait',id:best.id,why:`Take a short break from "${best.n}", then retry it. A pause lets the first attempt settle, and most second attempts pass.`};
@@ -195,6 +236,7 @@ function sideHTML(){const m=xpDays(),today=mid(Date.now()),n=T.filter(x=>learned
 // (its last prerequisite was learned, or it was un-mastered); a review's is when it fell due.
 // At most LIST_CAP items: up to 3 lessons when reviews are due, the rest reviews; spare slots go to the other kind.
 function openedAt(id){const s=S.t[id];let t=s?.demoted||0;const pre=new Set(TOP[id].pre);
+  if(TOP[id].vocab){const b=T.slice(0,T.indexOf(TOP[id])).filter(y=>y.vocab&&y.fo===TOP[id].fo).pop();if(b)pre.add(b.id)}   // part 2 opens when part 1 is learned, not when part 1 opened
   if(pre.size)for(const l of S.log)if((l.k==='lesson'||l.k==='diag')&&pre.has(l.id)&&l.t>t)t=l.t;return t}
 function taskList(){const t=Date.now();NT=nextTask();if(NT.type==='quiz')return [{type:'quiz'}];
   // lessons oldest-opened first; among lessons that opened together, a different strand from the last task first (non-interference),
@@ -206,10 +248,13 @@ function taskList(){const t=Date.now();NT=nextTask();if(NT.type==='quiz')return 
   // compression: greedily keep the review that knocks out the most other due reviews; anything it knocks out isn't listed
   {const left=new Set(rev.map(r=>r.id)),keep=new Set();while(left.size){let b=null,bn=-1;for(const r of rev)if(left.has(r.id)){const n=knocks(r.id,RAW_PASS,t).filter(e=>left.has(e)).length;if(n>bn){b=r.id;bn=n}}
     keep.add(b);left.delete(b);knocks(b,RAW_PASS,t).forEach(e=>left.delete(e))}rev=rev.filter(r=>keep.has(r.id))}
+  const nDue=rev.length;
   // never more than REV_CAP reviews in a row: after k in a row, show at most REV_CAP-k; at the cap reviews wait until a lesson is done
   if(les.length)rev=rev.slice(0,Math.max(0,REV_CAP-revRun()));
-  const nl=Math.min(les.length,Math.max(LIST_CAP-rev.length,3)),nr=Math.min(rev.length,LIST_CAP-nl);
-  let L=[...les.slice(0,nl),...rev.slice(0,nr)];
+  // and reviews can't be put off for ever: after LES_CAP lessons in a row (1 with a backlog) lessons wait until a review is done. A backlog also lists reviews first
+  const back=nDue>=BACKLOG;if(rev.length&&lesRun()>=(back?1:LES_CAP))les.length=0;
+  const nl=Math.min(les.length,back?2:Math.max(LIST_CAP-rev.length,3)),nr=Math.min(rev.length,LIST_CAP-nl);
+  let L=back?[...rev.slice(0,nr),...les.slice(0,nl)]:[...les.slice(0,nl),...rev.slice(0,nr)];
   // targeted remediation (TMAW ch. 21) goes first: reviews of the key prerequisites behind a stuck lesson or a missed quiz question
   // (S.remed, listed even when not yet due), then warm-up reviews of the next lesson's key prerequisites that are due and that the lesson
   // itself won't refresh. Remediation is never held back by the reviews-in-a-row cap.
@@ -419,6 +464,8 @@ function askAgain(q,raw){if(!q.prod||q._near||!prodNear(q,raw))return false;q._n
 function reviewQ(c,i){const t=TOP[c.id],fam=x=>{const b=x.split('_')[0];return typeof LG!=='undefined'&&LG.mix&&LG.mix[b]||b},base=fam(c.id);let id=c.id,g=t.kp[c.kps[i%c.kps.length]].g;
   if(i===c.need-1&&t.kp.length===1&&hasProd(id)){const sb=T.filter(x=>x.id!==id&&fam(x.id)===base&&learned(x.id)&&canProd(x.id));if(sb.length){id=pick(sb).id;g=pick(TOP[id].kp).g}}
   const q=i===1?freshQ(g,c):prodQ(g,c,id);if(id!==c.id)q.sib=id;return q}
+// an extra review question brings back one that was missed, at least one question later, before drawing a new one
+function againQ(c){const k=c.res.findIndex((ok,j)=>!ok&&j<c.i-1&&!c.qs[j].back);if(k<0)return null;const q=c.qs[k];q.back=1;const n={...q,back:1};delete n._near;if(n.kind==='mcq'){const right=n.ch[n.ans];n.ch=shuf(n.ch.slice());n.ans=n.ch.indexOf(right)}return qShown(c,n)}
 function lessonQ(c){const k=TOP[c.id].kp[c.k],it=kpItems(k),V=TOP[c.id].vocab;c.ci=null;if(!it)return (c.pxp||0)>=Math.ceil(kpReq(k)/2)?prodQ(k.g,c,c.id):freshQ(k.g,c);const n=kpCover(k),mk=i=>{const q=kpGi(k)(it[i],c.cov[i]);return c.cov[i]>0&&hasProd(c.id)&&lgProd(q)||q};c.cov=c.cov||it.map((_,i)=>V&&c.pf[i]?n:0);
   const open=it.map((_,i)=>i).filter(i=>c.cov[i]<n),lo=Math.min(...open.map(i=>c.cov[i]));let cand=open.filter(i=>c.cov[i]===lo&&i!==c.li);if(!cand.length)cand=open.filter(i=>i!==c.li);
   if(V&&c.k===0){const un=open.filter(i=>!c.ask[i]);if(un.length)cand=un}   // every word once before any comes back
@@ -435,13 +482,13 @@ function startLesson(id){if(quizDue()){startQuiz(false);return}cur={type:'lesson
 const wordOpen=(c,k)=>kpItems(k).map((_,i)=>(c.cov||[])[i]||0).map((v,i)=>c.k===0&&!c.ask[i]?1:Math.max(0,kpCover(k)-v));
 function wordMark(c,k,ok){const i=c.ci,n=kpCover(k),cold=c.cold,pk=c.pkq===c.qn;c.lok=ok;if(c.k===0)c.ask[i]=1;
   if(ok){if(pk){c.fb+='<p class="note">The list was open, so this word comes back.</p>';return}if(cold&&!c.aid){c.cov[i]=n;c.pf[i]=1}else c.cov[i]=Math.min(n,c.cov[i]+1);
-    c.streak++;c.run=0;c.pxp=(c.pxp||0)+1;addLog('q',c.id,1,c.pxp<=XP.lessonPart?1:0);return}
+    c.streak++;c.run=0;c.pxp=(c.pxp||0)+1;addLog('q',c.id,1,partXP(c));return}
   c.cov[i]=0;c.pf[i]=0;c.streak=0;if(cold){c.newW=(c.newW||0)+1;return}c.run=(c.run||0)+1;rushed(c,c.tl);c.wrong++;c.mist++;noteMiss('lesson',c.id,c.q,lastRaw)}
 const wordMenu=k=>`<button class="btn ghost xq" data-a="wlist" aria-expanded="false" aria-controls="wlist" aria-label="Word list" title="Word list">☰</button><div id="wlist" class="wlist" hidden>${k.list||''}${ext('teach',k)}</div>`;
-function startReview(id){if(quizDue()){startQuiz(false);return}const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),due0:T.filter(x=>x.id!==id&&isDue(x.id)).map(x=>x.id)};cur.qs=[...Array(need).keys()].map(i=>reviewQ(cur,i));render()}
+function startReview(id){if(quizDue()){startQuiz(false);return}const kps=shuf(TOP[id].kp.map((_,i)=>i));const need=revSize(id);cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),early:!isDue(id)&&!S.remed.includes(id)?1:0,due0:T.filter(x=>x.id!==id&&isDue(x.id)).map(x=>x.id)};cur.qs=[...Array(need).keys()].map(i=>reviewQ(cur,i));render()}
 function startQuiz(mock){let pool=mock?T.slice():T.filter(x=>learned(x.id));if(!pool.length){cur={type:'msg',h:'Nothing to quiz yet',p:'Learn a few skills first. Quizzes only cover what you have learned.'};render();return}
   const n=mock?MOD.mock.n:Math.min(QUIZ_N,Math.max(4,pool.length));const items=[];const w=x=>mock?1:1/(1+(S.t[x.id].rep||0));
-  const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4){const qc={};let q;for(let t=0;t<20;t++){q=pick(pk.kp).g();if(!items.slice(-RECENT).some(x=>sameItem(x.q,q)))break}items.push({id:pk.id,q})}}
+  const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4){const qc={};let q;for(let t=0;t<20;t++){q=pick(pk.kp).g();if(!mock&&hasProd(pk.id))q=lgProd(q)||q;if(!items.slice(-RECENT).some(x=>sameItem(x.q,q)))break}items.push({id:pk.id,q})}}
   cur={type:'quiz',mock,items,i:0,res:[],t0:Date.now(),end:Date.now()+(mock?MOD.mock.min:12)*6e4};clearInterval(tick);tick=setInterval(clockTick,1000);render()}
 // scheduled quiz (20 Dec 2026): one comes due after every QUIZ_XP earned since the last quiz (needs 5 mastered skills).
 // While it's due it is the only task: lessons and reviews wait until it's done. There is no optional quiz any more.
@@ -449,7 +496,7 @@ const QUIZ_XP=MOD.quizXP||100,nLearned=()=>T.filter(x=>learned(x.id)).length;
 function xpSinceQuiz(){let x=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.k==='quiz')break;x+=l.xp||0}return x}
 const quizDue=()=>!cur?.mock&&nLearned()>=5&&xpSinceQuiz()>=QUIZ_XP;
 function finishQuiz(){const c=cur;if(c.done)return;clearInterval(tick);c.raw=c.raw||[];if(c.timeout&&c.i<c.items.length&&c.res[c.i]==null){try{const it=c.items[c.i],v=readAns(it.q);if(String(v).replace(/,/g,'').trim()){c.raw[c.i]=v;c.res[c.i]=grade(it.q,v).ok}}catch(e){}}while(c.res.length<c.items.length)c.res.push(false);c.done=true;
-  c.items.forEach((it,i)=>{if(!c.res[i])noteMiss(c.practice?'practice quiz':c.mock?'mock test':'quiz',it.id,it.q,c.raw[i]);if(!learned(it.id)){if(c.res[i]&&c.mock)evidence(it.id,.5);return}if(c.res[i])rep(it.id,RAW_PASS,1);else{rep(it.id,-.5,0);if(!S.remed.includes(it.id))S.remed.push(it.id)}});
+  c.items.forEach((it,i)=>{if(!c.res[i])noteMiss(c.practice?'practice quiz':c.mock?'mock test':'quiz',it.id,it.q,c.raw[i]);if(!learned(it.id)){if(c.res[i]&&c.mock)evidence(it.id,.5);return}if(c.res[i]){rep(it.id,it.q.kind==='mcq'?.5:RAW_PASS,.5);S.t[it.id].cond=0}else if(S.t[it.id].cond)unmaster(S.t[it.id]);else{rep(it.id,-.5,0);if(!S.remed.includes(it.id))S.remed.push(it.id)}});
   {const nr=c.res.filter(Boolean).length;addLog(c.practice?'pquiz':c.mock?'mock':'quiz',null,nr,(c.mock?XP.mockQ:XP.quizQ)*nr+(nr===c.items.length&&!c.mock?XP.perfect:0)-(c.mock?0:rushPen(c)))}
   {const now=Date.now(),fx=h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'');pastSave({t0:c.t0||now,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:!!c.res[i],at:now,dt:0,q:it.q.q+pastOpts(it.q,c.raw[i]??''),fb:fx(fbHTML(it.q,{ok:!!c.res[i]},c.raw[i]??'',it.id))}))},c.practice?'pquiz':c.mock?'mock':'quiz')}if(!c.mock)S.sinceQuiz=0;save();render()}
 function startDiag(){const had=new Set(T.filter(x=>learned(x.id)).map(x=>x.id));cur={type:'diag',order:T.map(x=>x.id),i:-1,skip:new Set(had),had,get placed(){return T.filter(x=>learned(x.id)&&!had.has(x.id)).length}};diagNext()}
@@ -498,21 +545,21 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   if(a==='peekex'){const e=$('#ex'+c.k);if(e)e.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(a==='wlist'){const e=$('#wlist');if(!e)return;e.hidden=!e.hidden;b.setAttribute('aria-expanded',String(!e.hidden));if(!e.hidden){c.aid=1;if(c.ph==='q')c.pkq=c.qn}return}
   if(a==='lknow'){if(!c.cold||c.ph!=='q')return;lastRaw='';c.fb=fbHTML(c.q,{ok:false}).replace('<h4>Not quite</h4>','<h4>New word</h4>').replace(/<div>Your answer:.*?<\/span><\/div>/,'');c.ph='fb';pastRec(c,c.k,c.q,false);wordMark(c,TOP[c.id].kp[c.k],false);save();render();return}
-  if(a==='check'){lastRaw=readAns(c.q);const g=grade(c.q,lastRaw);if(c.q.kind!=='multi'&&!g.ok&&readAns(c.q)===''){return}if(!g.ok&&askAgain(c.q,lastRaw))return;prodNote(c,c.q,g.ok);c.fb=fbHTML(c.q,g);c.ph='fb';c.lok=g.ok;pastRec(c,c.k,c.q,g.ok);if(TOP[c.id].vocab){wordMark(c,TOP[c.id].kp[c.k],g.ok);save();render();return}if(c.ci!=null&&c.cov)c.cov[c.ci]=g.ok?c.cov[c.ci]+1:0;c.run=g.ok?0:(c.run||0)+1;if(!g.ok)rushed(c,c.tl);if(g.ok){c.streak++;c.pxp=(c.pxp||0)+1;addLog('q',c.id,1,c.pxp<=XP.lessonPart?1:0)}else{c.streak=0;c.wrong++;c.mist++;noteMiss('lesson',c.id,c.q,lastRaw)}save();render();return}
-  if(a==='lnext'){const t=TOP[c.id];c.hist.push(qDone(c.qn,c.q,c.fb));c.segs.push(c.lok?'ok':'no');const kk=t.kp[c.k];if(c.wrong>=kpLimit(kk)&&c.run>=2){const s=st(c.id);if(s.st!=='learned'){s.st='failed';s.failAt=Date.now()}s.fails[c.k]=(s.fails[c.k]||0)+1;let msg=`${c.wrong} mistakes in part ${c.k+1}, the last two in a row. That's fine. The lesson is paused while you learn something else, and you'll retry it after a break. Most second attempts pass.`;if(s.fails[c.k]>=2){const keys=keyPre(c.id,c.k).filter(learned);keys.forEach(k=>{if(!S.remed.includes(k))S.remed.push(k)});s.fails[c.k]=0;msg=`You've been stuck at the same part twice, so the app has queued reviews of its prerequisites (${keys.map(k=>TOP[k].n).join(', ')||'none learned yet'}). Do those first, then come back to this lesson.`}s.speed=clamp(speedOf(c.id)*.85,.5,2);msg+=rushNote(c);addLog('lessonfail',c.id,0,-rushPen(c));pastSave(c,'lessonfail');save();cur={type:'msg',h:'Lesson paused',p:msg};render();return}
+  if(a==='check'){lastRaw=readAns(c.q);const g=grade(c.q,lastRaw);if(c.q.kind!=='multi'&&!g.ok&&readAns(c.q)===''){return}if(!g.ok&&askAgain(c.q,lastRaw))return;prodNote(c,c.q,g.ok);c.fb=fbHTML(c.q,g);c.ph='fb';c.lok=g.ok;pastRec(c,c.k,c.q,g.ok);if(TOP[c.id].vocab){wordMark(c,TOP[c.id].kp[c.k],g.ok);save();render();return}if(c.ci!=null&&c.cov)c.cov[c.ci]=g.ok?c.cov[c.ci]+1:0;c.run=g.ok?0:(c.run||0)+1;if(!g.ok)rushed(c,c.tl);if(g.ok){c.streak++;c.pxp=(c.pxp||0)+1;addLog('q',c.id,1,partXP(c))}else{c.streak=0;c.wrong++;c.mist++;noteMiss('lesson',c.id,c.q,lastRaw)}save();render();return}
+  if(a==='lnext'){const t=TOP[c.id];c.hist.push(qDone(c.qn,c.q,c.fb));c.segs.push(c.lok?'ok':'no');const kk=t.kp[c.k];if(c.wrong>=kpLimit(kk)&&c.run>=2){const s=st(c.id);if(s.st!=='learned'){s.st='failed';s.failAt=Date.now()}s.fails[c.k]=(s.fails[c.k]||0)+1;let msg=`${c.wrong} mistakes in part ${c.k+1}, the last two in a row. That's fine. The lesson is paused while you learn something else, and you'll retry it after a break. Most second attempts pass.`;if(s.fails[c.k]>=2){const keys=keyPre(c.id,c.k).filter(learned).sort((a,b)=>memNow(a)-memNow(b)).slice(0,FIX_MAX);keys.forEach(k=>{if(!S.remed.includes(k))S.remed.push(k)});s.fails[c.k]=0;msg=`You've been stuck at the same part twice, so the app has queued reviews of its prerequisites (${keys.map(k=>TOP[k].n).join(', ')||'none learned yet'}). Do those first, then come back to this lesson.`}s.speed=clamp(speedOf(c.id)*.85,.5,2);msg+=rushNote(c);addLog('lessonfail',c.id,0,-rushPen(c));pastSave(c,'lessonfail');save();cur={type:'msg',h:'Lesson paused',p:msg};render();return}
     if(kpItems(kk)?covDone(c,kk):(c.pxp||0)>=kpReq(kk)&&c.streak>=2){if(c.k+1<t.kp.length&&!(t.vocab&&kpItems(kk).every((_,i)=>c.pf[i]))){c.k++;c.streak=0;c.wrong=0;c.run=0;c.cov=null;if(!t.vocab)c.li=null;c.pxp=0;if(t.vocab){c.ph='q';c.qn++;c.fb='';c.tl=Date.now();c.q=lessonQ(c)}else{c.ph='teach';c.ex=freshQ(t.kp[c.k].g,c)}render();return}
       const s=st(c.id);s.speed=s.speed||speedOf(c.id);prodDone(c);rep(c.id,1,c.mist===0?1:.5);s.fails={};S.sinceQuiz++;S.recent.push(t.s);S.recent=S.recent.slice(-4);const bonus=c.mist===0?XP.perfect:0;addLog('lesson',c.id,1,doneXP(c.id)+bonus-rushPen(c));pastSave(c,'lesson');save();cur={type:'msg',h:`Mastered: ${t.n}`,p:`${c.mist?`${c.mist} mistake${c.mist>1?'s':''} along the way, which is normal.`:`${c.newW?`${c.newW} new word${c.newW>1?'s':''} learned. `:''}No mistakes${c.newW?' after that':''}: +${XP.perfect} XP bonus.`}${rushNote(c)} The first review comes due in about ${fmtDur(dueAt(c.id)-Date.now())}, just as you start to forget it.${t.chk?`</p><p><b>Real-world check:</b> ${t.chk} The app can't mark this one. Do it when you feel ready, and redo it every few weeks.`:''}`};render();return}
     c.ph='q';c.qn++;c.q=lessonQ(c);c.fb='';c.tl=Date.now();render();return}
   if(a==='rpeek'){c.peek=true;c.pex=c.qs[c.i].sib?pick(TOP[c.qs[c.i].sib].kp).g():TOP[c.id].kp[c.kps[c.i%c.kps.length]].g();render();return}
-  if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);lastRaw=v;if(q.kind!=='multi'&&v==='')return;const g=grade(q,v);if(!g.ok&&!c.peek&&askAgain(q,v))return;const ok=g.ok&&!c.peek;prodNote(c,q,ok);c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g)+(g.ok&&c.peek?'<p class="note">Right, but you peeked, so it counts as a miss.</p>':'');pastRec(c,q.sib?-1:c.kps[c.i%c.kps.length],q,ok);if(ok)addLog('q',c.id,1,XP.reviewQ);else{if(g.ok===false)rushed(c,c.tl)}if(!ok)noteMiss(c.peek&&g.ok?'review (peeked)':'review',c.id,q,v);render();return}
+  if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);lastRaw=v;if(q.kind!=='multi'&&v==='')return;const g=grade(q,v);if(!g.ok&&!c.peek&&askAgain(q,v))return;const ok=g.ok&&!c.peek;prodNote(c,q,ok);c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g)+(g.ok&&c.peek?'<p class="note">Right, but you peeked, so it counts as a miss.</p>':'');pastRec(c,q.sib?-1:c.kps[c.i%c.kps.length],q,ok);if(ok)addLog('q',c.id,1,!c.early&&openXP(c.id)<c.need?XP.reviewQ:0);else{if(g.ok===false)rushed(c,c.tl)}if(!ok)noteMiss(c.peek&&g.ok?'review (peeked)':'review',c.id,q,v);render();return}
   if(a==='rnext'){c.hist.push(qDone(c.i+1,c.qs[c.i],c.fb+(c.peek?exHTML(c.pex):'')));c.segs.push(c.lok?'ok':'no');c.fb='';c.peek=false;c.i++;c.tl=Date.now();const n=c.res.filter(Boolean).length,w=c.res.length-n;
-    const N=c.need||REV_NEED,W=c.wl||REV_NEED;if(n<N&&w<W){if(!c.qs[c.i])c.qs.push(reviewQ(c,c.i));render();return}
+    const N=c.need||REV_NEED,W=c.wl||REV_NEED;if(n<N&&w<W){if(!c.qs[c.i])c.qs.push(againQ(c)||reviewQ(c,c.i));render();return}
     const pass=n>=N,run2=c.res.some((x,i)=>x&&c.res[i+1]),strength=!pass?0:w===0?1:w===1?.75:run2?.55:.4;
     const t=TOP[c.id],s=st(c.id);if(pass)prodDone(c);rep(c.id,pass?strength:(n===0?-1:-.5),w===0?1:.5);const kn=pass?(c.due0||[]).filter(x=>!isDue(x)):[];
-    let demoted=false;const wasCond=s.cond;if(pass){s.rfail=0;s.cond=0}else{s.rfail=(s.rfail||0)+1;if(s.rfail>=2||wasCond){s.cond=0;s.st='new';s.rep=0;s.mem=0;s.ev=0;s.pd=[];s.last=s.demoted=Date.now();s.rfail=0;demoted=true}}
-    S.remed=S.remed.filter(x=>x!==c.id);S.recent.push(t.s);S.recent=S.recent.slice(-4);addLog('review',c.id,pass?1:0,(pass?XP.review-XP.reviewQ*n+(w===0?XP.perfect:w===1?0:run2?-1:-2):0)-rushPen(c));pastSave(c,'review');save();
+    let demoted=false;const wasCond=s.cond;if(pass){s.rfail=0;s.cond=0}else{s.rfail=(s.rfail||0)+1;if(s.rfail>=2||wasCond){unmaster(s);demoted=true}}
+    S.remed=S.remed.filter(x=>x!==c.id);S.recent.push(t.s);S.recent=S.recent.slice(-4);addLog('review',c.id,pass?1:0,(pass&&!c.early?XP.review-XP.reviewQ*n+(w===0?XP.perfect:w===1?0:run2?-1:-2):0)-rushPen(c));pastSave(c,'review');save();
     const lab=w===0?'Strong pass':w===1?'Pass':run2?'Weak pass':'Weakest pass';
-    cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right${w===0?` (+${XP.perfect} XP for a perfect review)`:''}.${rushNote(c)} The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${kn.length?` It also counted as the review for ${kn.map(x=>TOP[x].n).join(' and ')}, which ${kn.length>1?'were':'was'} due.`:''}${Object.keys(FLOW[c.id]).filter(x=>learned(x)&&!kn.includes(x)).length?' Simpler skills it contains got partial credit too.':''}`:demoted?(wasCond?`This skill was placed by the placement check without being tested directly, and the first review didn't confirm it. It's on your Learn page as a lesson now.`:`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`):`${n} of ${c.res.length} right. It'll come back in a few hours. Miss the next review too and it goes back to being a lesson.`};render();return}
+    cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right${w===0&&!c.early?` (+${XP.perfect} XP for a perfect review)`:''}.${rushNote(c)} The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${kn.length?` It also counted as the review for ${kn.map(x=>TOP[x].n).join(' and ')}, which ${kn.length>1?'were':'was'} due.`:''}${Object.keys(FLOW[c.id]).filter(x=>learned(x)&&!kn.includes(x)).length?' Simpler skills it contains got partial credit too.':''}`:demoted?(wasCond?`This skill was placed by the placement check without being tested directly, and the first review didn't confirm it. It's on your Learn page as a lesson now.`:`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`):`${n} of ${c.res.length} right. It'll come back in about ${fmtDur(Math.max(0,dueAt(c.id)-Date.now()))}. Miss the next review too and it goes back to being a lesson.`};render();return}
   if(a==='qnext'||a==='qskip'){const it=c.items[c.i];const v=a==='qskip'?'':readAns(it.q);if(a==='qnext'&&!(Array.isArray(v)?v.some(x=>x.trim()):String(v).trim())){const n=$('#qwarn');if(n)n.textContent='Type an answer first, or press Skip.';return}c.raw=c.raw||[];c.raw[c.i]=v;c.res[c.i]=a==='qskip'?false:grade(it.q,v).ok;if(a==='qnext'&&!c.res[c.i])rushed(c,shownAt);c.i++;if(c.i>=c.items.length)finishQuiz();else render();return}
   if(a==='dcheck'||a==='dknow'){const q=c.q,v=a==='dknow'?null:readAns(q);if(a==='dcheck'&&q.kind!=='multi'&&v==='')return;const ok=a==='dcheck'&&grade(q,v).ok;const id=c.order[c.i];lastRaw=v;
     let also=[];const slow=ok&&Date.now()-shownAt>(MOD.slowDiag??120)*1e3;  // TMAW ch. 30: a right but slow answer is weaker evidence
@@ -580,7 +627,7 @@ function selectNode(id){SEL=id;drawMap();const pn=$('#node');if(!id){pn.hidden=t
   const r=$('#mapwrap').getBoundingClientRect(),p=MAPDIM.P[id],wide=r.width>700,pw=wide?400:0,ph=wide?0:r.height*.55;
   if(CAM.k<.7){CAM.k=.9}const sx=CAM.tx+p.x*CAM.k,sy=CAM.ty+p.y*CAM.k;
   if(sx<40||sx>r.width-pw-40||sy<80||sy>r.height-ph-40||CAM.k===.9){CAM.tx=(r.width-pw)/2-p.x*CAM.k;CAM.ty=(r.height-ph)/2-p.y*CAM.k}applyCam()}
-function nodePanel(id){const t=TOP[id],s=S.t[id],L1=learned(id);$('#node').innerHTML=`<div class="top row" style="justify-content:space-between"><span class="note">${STR[t.s]} · ${L1?`mastered · memory ${Math.round(memNow(id)*100)}% · reps ${s.rep.toFixed(1)}`:frontier(id)?'ready to learn':S.t[id]?.st==='failed'?'paused, retry after a break':'locked'}</span><button class="btn ghost" data-m="close" aria-label="Close panel" style="min-height:36px;padding:2px 12px">×</button></div><h3 style="margin:.2em 0 .4em">${t.n}</h3><p><b>Builds on:</b> ${t.pre.map(p=>TOP[p].n).join(', ')||'nothing, it\'s a foundation'}.<br><b>Unlocks:</b> ${(KIDS[id]||[]).map(k=>TOP[k].n).join(', ')||'nothing yet, it\'s at the top'}.</p>${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Parts: ${t.kp.map(k=>k.n).join(' · ')}${Object.keys(FLOW[id]).length?`. Passing it also credits: ${Object.entries(FLOW[id]).map(([e,w])=>`${TOP[e].n} (${Math.round(w*100)}%)`).join(', ')}`:''}.</p><div class="row"><button class="btn ghost" data-a="prev" data-id="${id}">Preview lesson</button>${frontier(id)&&!quizDue()?`<button class="btn go" data-a="learnit" data-id="${id}">Learn it now</button>`:''}${L1&&!quizDue()?`<button class="btn ghost" data-a="revit" data-id="${id}">Review now</button>`:''}</div>${ext('node',id)}`}
+function nodePanel(id){const t=TOP[id],s=S.t[id],L1=learned(id);$('#node').innerHTML=`<div class="top row" style="justify-content:space-between"><span class="note">${STR[t.s]} · ${L1?`mastered · memory ${Math.round(memNow(id)*100)}% · reps ${s.rep.toFixed(1)}`:frontier(id)?(HELD.has(id)?'waiting for your other strands':'ready to learn'):S.t[id]?.st==='failed'?'paused, retry after a break':'locked'}</span><button class="btn ghost" data-m="close" aria-label="Close panel" style="min-height:36px;padding:2px 12px">×</button></div><h3 style="margin:.2em 0 .4em">${t.n}</h3><p><b>Builds on:</b> ${t.pre.map(p=>TOP[p].n).join(', ')||'nothing, it\'s a foundation'}.<br><b>Unlocks:</b> ${(KIDS[id]||[]).map(k=>TOP[k].n).join(', ')||'nothing yet, it\'s at the top'}.</p>${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Parts: ${t.kp.map(k=>k.n).join(' · ')}${Object.keys(FLOW[id]).length?`. Passing it also credits: ${Object.entries(FLOW[id]).map(([e,w])=>`${TOP[e].n} (${Math.round(w*100)}%)`).join(', ')}`:''}.</p><div class="row"><button class="btn ghost" data-a="prev" data-id="${id}">Preview lesson</button>${frontier(id)&&!HELD.has(id)&&!quizDue()?`<button class="btn go" data-a="learnit" data-id="${id}">Learn it now</button>`:''}${L1&&!quizDue()?`<button class="btn ghost" data-a="revit" data-id="${id}">Review now</button>`:''}</div>${ext('node',id)}`}
 {const wr=$('#mapwrap'),pts=new Map;let start=null,moved=false,downNode=null,pinch=null;
   wr.addEventListener('pointerdown',e=>{if(e.target.closest('.maptools,.mappanel,.maplegend')||e.button>0)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){downNode=e.target.closest('g.n');moved=false;start={x:e.clientX,y:e.clientY}}else{const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)};moved=true}});
   wr.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!CAM)return;const p=pts.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
