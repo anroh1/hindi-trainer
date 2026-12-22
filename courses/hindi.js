@@ -1239,7 +1239,7 @@ const RD_PUNCT=/[\s,?!.;:'"()\-–—।॥]/;  // । and ॥ live in the Devan
 // ā ī ū = long, ã = nasal vowel, sh, chh; the silent a is dropped as it's said) ----------
 const RD_ROMKEY=[['ā ī ū','long vowels (ā as in "father")'],['ê ô','the open vowels of loanwords ("cat", "doctor")'],['kh gh chh jh ṭh ḍh th dh ph bh','a puff of air after the sound'],
   ['ṭ ḍ ṇ ṛ ḷ','tongue curled back'],['t d','tongue on the teeth'],['ã ĩ ũ','nasal vowel (said through the nose)'],['ṅ ñ','nasal before k/g and ch/j'],['q ḵh ġ z f','Persian and English sounds (dotted letters)']];
-const RD_SAY={deva:{'वह':'vo','यह':'ye','वे':'ve','ये':'ye','वो':'vo'},guru:{'ਉਹ':'oh','ਇਹ':'eh','ਉਹਨਾਂ':'ohnā̃','ਇਹਨਾਂ':'ehnā̃','ਉਹੀ':'ohī','ਇਹੀ':'ehī'},gujr:{}};
+const RD_SAY={deva:{},guru:{},gujr:{}};   // spoken exceptions. Empty on purpose: this trains reading, so यह is yah and वह is vah, by the letters; how they're said goes in the word's gloss
 // one written word → tokens {c:consonant, v:vowel, s:1 if the vowel is the inherent a, n:nasal, g:geminate}
 function rdTok(w,sc){const H=RD_HAS[sc],t=[];const lang=RD_SC[sc].code;let gem=0;
   w=rdNorm(w);if(sc==='deva')w=w.replace(/ज्ञ/g,'ग्य');if(sc==='gujr')w=w.replace(/જ્ઞ/g,'ગ્ન');if(sc==='guru')w=w.replace(/੍ਹ/g,'\uE000');  // subscript ਹ (ਨ੍ਹ, ੜ੍ਹ) breathes the letter before it: one sound, nh / ṛh
