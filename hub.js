@@ -12,7 +12,7 @@ const remote={},mocks={};let loaded=null;
 function stateOf(c){let l=null;try{l=JSON.parse(localStorage.getItem(c.key)||'null')}catch(e){}
   const r=remote[c.id];return r&&(!l||(r.updated||0)>=(l.updated||0))?r:l}
 function summary(c,S){let n=0,due=0;const now=Date.now();
-  for(const x of Object.values(S&&S.t||{}))if(x.st==='learned'){n++;const iv=(c.ivl||1)*2**(Math.max(0,x.rep||0)-1);if((x.mem||0)*.5**((now-(x.last||0))/DAY/iv)<.5)due++}
+  for(const x of Object.values(S&&S.t||{}))if(x.st==='learned'){const iv=(c.ivl||1)*2**(Math.max(0,x.rep||0)-1);if((x.mem||0)*.5**((now-(x.last||0))/DAY/iv)<.5)due++;else n++}
   return {n,due}}
 function card(c,next){const d=new Date(c.exam)-Date.now(),past=d<=0;
   const w=!c.exam?(c.pace?esc(c.pace):`${esc(c.what)} date to be confirmed`):past?`${esc(c.what)} was <b>${when(c.exam)}</b>`:`${esc(c.what)} <b>${when(c.exam)}</b> · in ${Math.ceil(d/DAY)} d`;

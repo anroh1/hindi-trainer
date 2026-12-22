@@ -113,6 +113,9 @@ input[type=text]:focus{outline:none;border-color:var(--acc)}
 .fb h4{margin:0 0 4px;font-size:17px}.fb.ok h4{color:var(--good)}.fb.no h4{color:var(--bad)}
 .pips{display:flex;gap:4px}.pips i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}.pips i.on{background:var(--ink)}.pips i.x{border-color:var(--bad);background:var(--bad)}
 .note{font-size:14px;color:var(--mut)}
+.mnav{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px}.mnav i{width:10px}.mq{font:inherit;font-size:14px;min-width:38px;min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--mut);cursor:pointer;position:relative}.mq.an{background:var(--plane);color:var(--ink);font-weight:700}.mq.on{border:2px solid var(--ink);color:var(--ink)}.mq.fl::after{content:'⚑';position:absolute;top:-7px;right:-3px;font-size:13px;color:var(--bad)}.mq:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.mw{font:inherit;min-height:170px;margin-top:10px}.note.mk{margin:10px 0 0}.mans{white-space:pre-wrap;border-left:3px solid var(--line);padding-left:12px}.mpt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}.mpt input{width:20px;height:20px;flex:none;margin:2px 0 0}ul.mpts,ul.mpast{list-style:none;padding:0}.mpts li{padding:3px 0}.mpast li{display:flex;justify-content:space-between;max-width:260px;padding:3px 0}
+.mbars{margin:14px 0}.mbars>div{display:grid;grid-template-columns:minmax(0,1fr) 90px 48px;gap:12px;align-items:center;padding:5px 0;font-size:15px}.mbars b{text-align:right}.mres{border-top:1px solid var(--line);padding:10px 0}.mres summary{cursor:pointer;font-weight:600}.mres summary b{float:right}
 .ov{text-decoration:overline}
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 td.r,th.r{text-align:right;white-space:nowrap}
@@ -199,7 +202,7 @@ body.hubonly .conly{display:none!important}
 .cc .when{font-size:14px}.cc .when b{white-space:nowrap}.cc .ft{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
 .cc .ubar{margin-top:2px}.cc .tag{font-size:12px;color:var(--acc)}
 .dtime{font-weight:400;font-size:.85em;opacity:.6;margin-left:4px}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.4.0";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.4.0 \u00b7 23 Dec 2026, 01:47";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&window.hnUpdateReady)hnUpdateReady()});const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask()}})}))</script><script src=gistsync.js></script>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.5.0";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.5.0 \u00b7 23 Dec 2026, 03:21";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&window.hnUpdateReady)hnUpdateReady()});const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask()}})}))</script><script src=gistsync.js></script>
 </head><body>
 <header><h1 id="hh">Exam trainers</h1>
 <div class="meta conly"><span id="countdown"></span><span>XP today <b id="xpday">0</b></span></div>
@@ -239,6 +242,6 @@ body.hubonly .conly{display:none!important}
 <div id="io" hidden style="width:100%"></div></footer>
 
 <style>#t-courses{display:none!important}</style>
-<script>const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 228}];const SOLO=1;</script>
+<script>const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
 <script src="hub.js"></script>
 </body></html>

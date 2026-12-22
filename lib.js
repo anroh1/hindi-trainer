@@ -75,8 +75,10 @@ function kpReq(k,cover){const it=k.items||(k.g&&k.g.items);if(it)return it.lengt
 // lesson that the old split had inside a different lesson gets a carry [oldLesson,newLesson,prev.at] in SPLIT_CARRY, so a topic
 // mastered under the old split stays mastered under the new one. Change the rules again → pass the old ones as prev.
 const SPLIT_CARRY=[];
+// the topic a lesson was split from: r4_2p3 → r4, r6p2 → r6
+const baseId=id=>String(id).replace(/p\d+$/,'').split('_')[0];
 function capPlan(t,cap,cost,cutAt){const cv=k=>k.cover??2;
- const cut=k=>{const it=k.items;if(!it||!k.gi||it.length*cv(k)<=cutAt)return [k];const m=Math.ceil(it.length*cv(k)/cap),sz=Math.ceil(it.length/m),out=[];
+ const cut=k=>{const it=k.items;if(!it||!k.gi||k.chunk||it.length*cv(k)<=cutAt)return [k];const m=Math.ceil(it.length*cv(k)/cap),sz=Math.ceil(it.length/m),out=[];
    for(let j=0;j<it.length;j+=sz){const sub=it.slice(j,j+sz);out.push({...k,n:`${k.n} (${out.length+1} of ${m})`,items:sub,g:()=>k.gi(pick(sub),R(0,cv(k)-1)),_o:k._o})}return out};
  const kp=t.kp.map((k,o)=>({...k,_o:o})).flatMap(cut),c=kp.map(cost),sep=kp.some((k,j)=>j&&k.mix);
  if(!sep&&c.reduce((a,b)=>a+b,0)<=cap)return {kp,r:[kp.length]};
@@ -96,7 +98,21 @@ function capSplit(T,cap,at,TS,TA,prev){const last={},cost=k=>kpReq(k);
   // (a mixed piece holding all the letters → 1, a piece with different letters → 0). Pieces without item lists: .5 on the one before, as before.
   const its=kp=>{const a=kp.map(k=>k.items||(k.g&&k.g.items));return a.every(Boolean)?new Set(a.flat().map(v=>JSON.stringify(v))):null},IT=parts.map(its);
   const encOf=x=>{const e={};for(let y=0;y<x;y++){if(IT[x]&&IT[y]){const f=[...IT[y]].filter(v=>IT[x].has(v)).length/IT[y].size;if(f>=.05)e[ids[y]]=Math.round(f*100)/100}else if(y===x-1)e[ids[y]]=.5}return e};
-  const L=parts.map((kp,x)=>({...t,id:ids[x],n:t.n+' · '+kp[0].n,kp,pre:x?[ids[x-1]]:t.pre,_in:!!x,enc:x?encOf(x):t.enc,chk:x===parts.length-1?t.chk:undefined,kp0:x?undefined:t.kp0||t.kp.length}));
+  const L=parts.map((kp,x)=>({...t,id:ids[x],n:t.n+' · '+kp[0].n,kp,pre:x?[ids[x-1]]:t.pre,_in:!!x,enc:x?encOf(x):t.enc,chk:x===parts.length-1?t.chk:undefined,_xp:x?kp.flatMap(k=>k.pre||[]):0,kp0:x?undefined:t.kp0||t.kp.length}));
   T.splice(i,1,...L);i+=L.length-1;last[t.id]=ids[ids.length-1];TS[t.id]=ids.slice(1);TA[t.id]=at}
- const m=id=>last[id]||id;for(const t of T){if(t._in){delete t._in;continue}t.pre=t.pre.map(m);const e={};for(const[k,v]of Object.entries(t.enc||{}))e[m(k)]=Math.max(e[m(k)]||0,v);t.enc=e}
+ const m=id=>last[id]||id;for(const t of T){const xp=(t._xp||[]).map(m);delete t._xp;if(t._in){delete t._in;t.pre=[...new Set([...t.pre,...xp])];continue}t.pre=t.pre.map(m);const e={};for(const[k,v]of Object.entries(t.enc||{}))e[m(k)]=Math.max(e[m(k)]||0,v);t.enc=e}
+ chunkSplit(T,TS,TA,prev&&prev.chunkAt||at);
  return id=>[id,...(TS[id]||[])]}
+// A part marked chunk:n (a bank of texts, each with its own new words) becomes one lesson per n texts, so the words a lesson needs first are only its own
+// (our choice: about 30 new words at most in front of one lesson). The first keeps the id; the rest are idp2, idp3…, each built on the one before. Its reviews
+// also draw on the earlier ones, and a lesson with fewer than 3 texts of its own asks earlier ones again to make 3. The worked example (eg) is an earlier text, so it doesn't give away a question about to be asked. A part can also carry pre:[ids]: what the lesson holding it needs on top (not for a topic's first lesson).
+function chunkSplit(T,TS,TA,at){
+ for(let i=0;i<T.length;i++){const t=T[i],k=t.kp.find(k=>k.chunk);if(!k)continue;if(t.kp.length>1)throw Error('chunk: '+t.id+' has other parts in the same lesson');
+  const it=k.items||k.g.items,gi=k.gi||k.g.gi,cv=k.cover??k.g.cover??2,m=Math.ceil(it.length/k.chunk);if(m<2)continue;const sz=k.even===false?k.chunk:Math.ceil(it.length/m),L=[];
+  for(let x=0;x<m;x++){const items=it.slice(Math.max(0,Math.min(x*sz,(x+1)*sz-3,it.length-3)),(x+1)*sz),sofar=it.slice(0,(x+1)*sz);if(x*sz>=it.length)break;const id=x?t.id+'p'+(x+1):t.id;
+   L.push({...t,id,n:`${t.n} (${x+1}/${m})`,pre:x?[L[x-1].id]:t.pre,enc:x?{[L[x-1].id]:.5}:t.enc,chk:undefined,kp0:x?undefined:t.kp0,kp:[{...k,chunk:0,items,gi,cover:cv,g:()=>gi(pick(sofar),R(0,cv-1)),eg:x?()=>gi(pick(it.slice(0,x*sz)),0):null}]})}
+  const end=L[L.length-1];end.chk=t.chk;const ids=L.slice(1).map(l=>l.id);
+  for(const y of T){if(y===t)continue;y.pre=y.pre.map(p=>p===t.id?end.id:p);if(y.enc&&y.enc[t.id]){const e={...y.enc};e[end.id]=e[t.id];delete e[t.id];y.enc=e}}
+  const root=Object.keys(TS).find(r=>r===t.id||TS[r].includes(t.id));
+  if(root)TS[root].splice(root===t.id?0:TS[root].indexOf(t.id)+1,0,...ids);else{TS[t.id]=ids;TA[t.id]=at}
+  for(const p of ids)SPLIT_CARRY.push([t.id,p,at]);T.splice(i,1,...L);i+=L.length-1}}
