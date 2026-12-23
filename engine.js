@@ -104,7 +104,7 @@ const rushed=(c,t0)=>{if(Date.now()-(t0||Date.now())<RUSH_S*1e3)c.rush=(c.rush||
 function openXP(id){let x=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.id!==id)continue;if(l.k!=='q')break;x+=l.xp||0}return x}
 const partXP=c=>(c.pxp||0)<=XP.lessonPart&&openXP(c.id)<XP.lessonPart*TOP[c.id].kp.length?1:0;
 const rushPen=c=>(c.rush||0)>=RUSH_N?XP.rush:0;
-const rushNote=c=>rushPen(c)?` ${c.rush} wrong answers came in under ${RUSH_S} seconds, so this cost ${XP.rush} XP. Work each one out properly, on paper if it helps.`:'';
+const rushNote=c=>rushPen(c)?` ${c.rush} wrong answers came in under ${RUSH_S} seconds, so this cost ${XP.rush} XP. Work each one out properly.`:'';
 function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});if(S.log.length>500)S.log.splice(0,S.log.length-500);S.xp+=xp}
 
 // task selection: compression → quiz → frontier (fend-off, non-interference, breadth)
@@ -243,7 +243,7 @@ function sideHTML(){const m=xpDays(),today=mid(Date.now()),n=T.filter(x=>learned
   <div class="scard"><b>Activity</b><div class="act4"><div><b>${cs}</b><span>Current streak</span></div><div><b>${ls}</b><span>Longest streak</span></div><div><b>${avg}</b><span>Avg daily XP</span></div><div><b>${mx}</b><span>Max daily XP</span></div></div>
     <div class="heatwrap"><div class="hm">${months.map(x=>`<span>${x}</span>`).join('')}</div><div class="heat" role="img" aria-label="Daily XP over the last six weeks">${heat}</div><div class="hl">Less <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> More</div></div></div>
   <div class="scard center"><span class="cap">Total earned</span><b class="big">${S.xp} XP</b></div>
-  <div class="scard center"><span class="cap">Today</span><div class="tbar"><i style="width:${Math.min(100,tx/GOAL*100)}%"></i></div><span class="note">${tx} / ${GOAL} XP daily goal</span>${tx<15&&dow<5?'<span class="note">At least 15 XP every weekday keeps you from slipping back.</span>':''}</div>
+  <div class="scard center"><span class="cap">Today</span><div class="tbar"><i style="width:${Math.min(100,tx/GOAL*100)}%"></i></div><span class="note">${tx} / ${GOAL} XP daily goal</span>${tx<15&&dow<5?'<br><span class="note">At least 15 XP every weekday keeps you from slipping back.</span>':''}</div>
   <div class="scard center"><span class="cap">This week</span><b>${wt} XP</b><div class="week">${wk.map((x,i)=>`<div><i style="height:${x/wmax*100}%" class="${i===dow?'now':''}" title="${x} XP"></i><span>${'MTWTFSS'[i]}</span></div>`).join('')}</div></div>`}
 // Learn list: lessons first, then reviews, each oldest first. A lesson's time is when it opened up
 // (its last prerequisite was learned, or it was un-mastered); a review's is when it fell due.
@@ -632,7 +632,7 @@ function mkClick(a,b){const c=cur;
   if(a==='mfin'){mkFinish();render();window.scrollTo(0,0);return true}
   return false}
 document.addEventListener('input',e=>{const c=cur;if(!c||c.type!=='mock')return;if(e.target.dataset.mi!=null){const i=+e.target.dataset.mi;c.wm[i]=c.wm[i]||MKW[c.items[i].w].m.map(()=>false);c.wm[i][+e.target.dataset.mj]=e.target.checked;mkStore();const h=e.target.closest('.card').querySelector('.top b');if(h)h.textContent=`${c.wm[i].filter(Boolean).length} / ${c.items[i].m}`}else if(c.ph==='sit'&&!c.ask)mkKeep()});
-function startDiag(){const had=new Set(T.filter(x=>learned(x.id)).map(x=>x.id));cur={type:'diag',order:T.map(x=>x.id),i:-1,skip:new Set(had),had,get placed(){return T.filter(x=>learned(x.id)&&!had.has(x.id)).length}};diagNext()}
+function startDiag(){const had=new Set(T.filter(x=>learned(x.id)).map(x=>x.id));cur={type:'diag',order:T.filter(x=>!x.noPlace).map(x=>x.id),i:-1,skip:new Set(had),had,get placed(){return T.filter(x=>learned(x.id)&&!had.has(x.id)).length}};diagNext()}
 // Drills: optional practice a course defines in DRILLS=[{name,desc,n?,g(i,state)}]. n = a fixed-length test, no n = endless. Nothing is recorded.
 const DRL=typeof DRILLS!=='undefined'?DRILLS:[],PQN=MOD.pqName||'Practice quiz';
 // Practice hub areas (v2.10): a course may set PHUB_SECS=[{k,n,ic,d}] and give each drill sec:k. The hub then opens on one card per

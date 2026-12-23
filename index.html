@@ -35,7 +35,7 @@ html,body{overflow-anchor:none}.card.flow{padding-bottom:55vh}
 .stp{scroll-margin-top:64px;padding:6px 0 18px}.stp+.stp{border-top:1px dashed var(--line);padding-top:18px}
 .pst>summary{cursor:pointer;color:var(--mut);padding:6px 0}.flow.shut .pst{pointer-events:none;opacity:.55}
 .stp .qh{font-weight:700;margin:0 0 8px}.stp h3.ph{margin-top:4px}
-pre.code{background:var(--plane);padding:10px 12px;border-radius:6px;tab-size:4;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
+pre.code{white-space:pre-wrap;background:var(--plane);padding:10px 12px;border-radius:6px;tab-size:4;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
 header{border-bottom:1px solid var(--line);padding:14px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
 header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
 header .meta{color:var(--mut);font-size:14px;display:flex;gap:16px;flex-wrap:wrap}
@@ -95,6 +95,7 @@ table.tt{width:auto;font-family:"JetBrains Mono",monospace}table.tt td,table.tt 
 .ex ol,.fb ol{margin:.3em 0;padding-left:1.3em}.ex li,.fb li{margin:.2em 0}
 .q{font-size:17px;margin:6px 0 12px}
 input[type=text]{font:16px "JetBrains Mono",monospace;padding:10px 12px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;width:min(320px,100%)}
+#in0{margin-bottom:12px}
 input[type=text]:focus{outline:none;border-color:var(--acc)}
 .card>.row:last-child{margin-top:18px}.card>.note{margin:4px 0 10px}
 .parts{display:grid;gap:10px;margin:6px 0 12px}.parts label{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -203,7 +204,7 @@ body.hubonly .conly{display:none!important}
 .cc .when{font-size:14px}.cc .when b{white-space:nowrap}.cc .ft{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
 .cc .ubar{margin-top:2px}.cc .tag{font-size:12px;color:var(--acc)}
 .dtime{font-weight:400;font-size:.85em;opacity:.6;margin-left:4px}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.6.0";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.6.0 \u00b7 23 Dec 2026, 13:20";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&window.hnUpdateReady)hnUpdateReady()});const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask()}})}))</script><script src=gistsync.js></script>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.6.1";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.6.1 \u00b7 23 Dec 2026, 13:44";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&window.hnUpdateReady)hnUpdateReady()});const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask()}})}))</script><script src=gistsync.js></script>
 </head><body>
 <header><h1 id="hh">Exam trainers</h1>
 <div class="meta conly"><span id="countdown"></span><span>XP today <b id="xpday">0</b></span></div>
@@ -226,7 +227,7 @@ body.hubonly .conly{display:none!important}
 <h3>How to use this (Justin Skycak's Math Academy Way)</h3>
 <ol>
 <li><b>Practice is the main event.</b> Each part of a lesson is a short explanation and one worked example, then problems. Read the example once, properly, then solve without looking back. If you're truly stuck, peek once, then finish on your own.</li>
-<li><b>Work it out, on paper if it helps.</b> Speed comes from practice, not from rushing. Several wrong answers sent within a few seconds of seeing the question cost XP, the way a tutor would stop you.</li>
+<li><b>Work it out.</b> Speed comes from practice, not from rushing. Several wrong answers sent within a few seconds of seeing the question cost XP, the way a tutor would stop you.</li>
 <li class="tip-diag"><b>Be honest in placement.</b> Press "I don't know" instead of guessing. A skill placed without being tested directly is only provisional: its first review comes sooner, and missing it sends it back to a lesson.</li>
 <li><b>Reviews should feel hard.</b> They come due just as you start to forget, which is when a review strengthens memory most. A harder skill that contains an easier one reviews it too, so you rarely review the easy ones directly.</li>
 <li><b>Mixing is deliberate.</b> Lessons stay on one topic; reviews and quizzes mix everything. New lessons alternate strands so similar topics don't blur together, and the skills the most is built on come first.</li>
