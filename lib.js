@@ -52,6 +52,12 @@ function ok1(q,raw){
 }
 function grade(q,raw){if(q.kind==='multi'){const r=q.parts.map((p,i)=>ok1(p,(raw||[])[i]));return {ok:r.every(Boolean),parts:r}}return {ok:ok1(q,raw)}}
 
+// How precisely to give a numeric answer: d.p. if the question sets it, else the fewest s.f. (3 or more) whose rounding error always fits
+// the marking tolerance. A tolerance tighter than 6 s.f. means the exact value; no tolerance (counts) says nothing.
+const precSf=t=>[3,4,5,6].find(n=>.5*10**(1-n)<=t);
+const precOf=q=>q.kind!=='dec'?'':q.dp!=null?q.dp+' d.p.':q.tol?(n=>n?n+' s.f.':'exact')(precSf(q.tol)):'';
+const precSaid=s=>/\bs\.f\.|\bd\.p\.|decimal place|significant fig/i.test(s||'');
+
 const VZ={};
 
 // How many right answers a lesson part needs (its best case). A coverage part (items + gi): every item `cover` times.
