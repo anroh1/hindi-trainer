@@ -136,15 +136,21 @@ const open1=id=>frontier(id)&&!cool(id)&&!queued(id)&&!(S.t[id]?.st==='failed'&&
 let HELD=new Set;   // refreshed by nextTask; lessons waiting for the other strands. If a failed lesson's pause leaves nothing else, they open again
 // New learning settles during sleep. So at most STACK new lessons on top of one another in a day (one more for a learner who rarely slips), then the day's lessons
 // spread sideways; and a failed lesson comes back the next day. Word lessons don't count as a step. A new day starts at 4 am. If nothing else is open, these give way before the balance does.
-// Not in a course done by sections (MOD.sections), where the learner chooses what to work on.
+// With an exam ahead the limit follows the time left (paceCap): the steps still to climb in the longest chain, over the days left for new lessons (all but the
+// last fifth, kept for revision). Never under STACK, and none from the day before the exam. Counted as the day began, so it doesn't move while you work.
+// In a course done by sections (MOD.sections) it hides nothing: lessons over the limit are listed last, marked LATER.
 const STACK=2,night=t=>{const d=new Date(t-4*36e5);return d.getFullYear()*1e4+d.getMonth()*100+d.getDate()},isToday=t=>!!t&&night(t)===night(Date.now());
 const newToday=id=>learned(id)&&isToday(S.t[id].at);
 const stackOf=(id,memo={})=>memo[id]??(memo[id]=Math.max(0,...TOP[id].pre.filter(newToday).map(p=>(TOP[p].vocab?0:1)+stackOf(p,memo))));
 const SURE_Q=14;   // of the last two quizzes' 16 (our choice), so good lesson scores can't hide weak quizzes
 const sure=()=>{const a=T.filter(x=>learned(x.id)&&S.t[x.id].speed&&S.t[x.id].at).map(x=>S.t[x.id]).sort((a,b)=>b.at-a.at).slice(0,10);const q=S.log.filter(l=>l.k==='quiz').slice(-2);return a.length>=10&&a.reduce((x,s)=>x+s.speed,0)/a.length>=1.2&&q.length===2&&q[0].ok+q[1].ok>=SURE_Q?1:0};
-const tooDeep=()=>{if(SECT)return [];const m={},cap=STACK+sure();return T.filter(x=>!x.vocab&&frontier(x.id)&&stackOf(x.id,m)>=cap).map(x=>x.id)};
+const NEW_SHARE=.8;   // our choice
+const chainLeft=()=>{const m={},go=id=>m[id]??(m[id]=((learned(id)&&!newToday(id))||TOP[id].vocab||TOP[id].rec?0:1)+Math.max(0,...TOP[id].pre.map(go)));return Math.max(0,...T.map(t=>go(t.id)))};
+const paceCap=(now=Date.now())=>{if(!EXAM||EXAM<=now)return STACK;const d0=new Date(now-4*36e5);d0.setHours(4,0,0,0);const d=(EXAM-d0)/DAY;return d<2?Infinity:Math.max(STACK,Math.ceil(chainLeft()/Math.max(1,d*NEW_SHARE)))};
+let LATER=new Set;
+const tooDeep=()=>{const m={},cap=paceCap()+sure();return T.filter(x=>!x.vocab&&frontier(x.id)&&stackOf(x.id,m)>=cap).map(x=>x.id)};
 const failedToday=()=>EXAM>Date.now()&&EXAM-Date.now()<DAY?[]:T.filter(x=>!x.vocab&&S.t[x.id]?.st==='failed'&&isToday(S.t[x.id].failAt)).map(x=>x.id);
-const setHeld=()=>{const b=[...heldBack()],f=failedToday(),d=tooDeep();for(const h of [[...b,...f,...d],[...b,...f],b,[]]){HELD=new Set(h);if(!HELD.size||T.some(x=>open1(x.id)&&!HELD.has(x.id))||f.length&&h.length===b.length+f.length&&T.some(x=>isDue(x.id)))return}};   // reviews due are something to do instead of retrying today
+const setHeld=()=>{const b=[...heldBack()],f=failedToday();let d=tooDeep();LATER=new Set(SECT?d:[]);if(SECT)d=[];for(const h of [[...b,...f,...d],[...b,...f],b,[]]){HELD=new Set(h);if(!HELD.size||T.some(x=>open1(x.id)&&!HELD.has(x.id))||f.length&&h.length===b.length+f.length&&T.some(x=>isDue(x.id)))return}};   // reviews due are something to do instead of retrying today
 const offer=id=>open1(id)&&!HELD.has(id);
 function lessonPick(){const t=Date.now(),due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);let best=null;
   for(const x of T)if(offer(x.id)){const c=due.filter(d=>(FLOW[x.id][d]||0)>=.5).length,sc=c*10-catchUp(x.id)*8-DEPTH[x.id]+Math.log2(1+CORE[x.id])-(S.t[x.id]?.st==='failed'?4:0);if(!best||sc>best.sc)best={id:x.id,sc}}
@@ -261,7 +267,7 @@ function taskList(){const t=Date.now();NT=nextTask();if(NT.type==='quiz')return 
   const les=T.filter(x=>offer(x.id)).map(x=>({type:'lesson',id:x.id,at:openedAt(x.id),o:DEPTH[x.id],cu:catchUp(x.id)}))
     .sort((a,b)=>a.cu-b.cu||a.at-b.at||ni(a.id)-ni(b.id)||CORE[b.id]-CORE[a.id]||a.o-b.o);
   if(SECT&&les.length){const sx=l=>SECT[TOP[l.id].s],near=[...new Set(les.filter(l=>!TOP[l.id].rec).map(sx))].sort((a,b)=>a-b).slice(0,2),sheet=les.filter(l=>TOP[l.id].rec).sort((a,b)=>sx(b)-sx(a)).slice(0,1);
-    const keep=[...les.filter(l=>!TOP[l.id].rec&&near.includes(sx(l))),...sheet].sort((a,b)=>sx(a)-sx(b)||T.indexOf(TOP[a.id])-T.indexOf(TOP[b.id]));les.splice(0,les.length,...keep)}
+    const keep=[...les.filter(l=>!TOP[l.id].rec&&near.includes(sx(l))),...sheet].sort((a,b)=>LATER.has(a.id)-LATER.has(b.id)||sx(a)-sx(b)||T.indexOf(TOP[a.id])-T.indexOf(TOP[b.id]));les.splice(0,les.length,...keep)}
   let rev=T.filter(x=>isDue(x.id,t)).map(x=>({type:'review',id:x.id,at:dueAt(x.id)})).sort((a,b)=>a.at-b.at);
   // compression: greedily keep the review that knocks out the most other due reviews; anything it knocks out isn't listed
   {const left=new Set(rev.map(r=>r.id)),keep=new Set();while(left.size){let b=null,bn=-1;for(const r of rev)if(left.has(r.id)){const n=knocks(r.id,RAW_PASS,t).filter(e=>left.has(e)).length;if(n>bn){b=r.id;bn=n}}
@@ -286,7 +292,7 @@ const lessonXP=id=>doneXP(id)+XP.lessonPart*TOP[id].kp.length;
 const xpEst=l=>l.type==='lesson'?lessonXP(l.id):l.type==='review'?XP.review:XP.quizQ*QUIZ_N;
 function taskCard(l){const tp=l.id?TOP[l.id]:null,lab={review:'Review',lesson:'Lesson',quiz:'Quiz'}[l.type],fail=tp&&S.t[l.id]?.st==='failed';
   const bar=''; // v2.9: no memory bar on review cards (it read as a half-done review)
-  return `<button class="task" data-a="task" data-t="${l.type}" data-id="${l.id||''}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${l.type==='quiz'?'◷':'🔓'}</span>${lab}</span><span class="tx">${xpEst(l)} XP</span></span>${tp?`<span class="tsub">${SECT?`Section ${STR[tp.s]}${l.type==='lesson'?` · ${secCount(tp.s)}`:''}`:STR[tp.s]}</span><span class="tname">${tp.n}</span>`:'<span class="tname">Timed mixed quiz on everything you\'ve learned</span>'}${bar?`<span class="prow">${bar}</span>`:''}${l.type==='lesson'&&tp.rec?'<span class="note">Recommended</span>':''}${fail?'<span class="note">Paused earlier; second attempts usually pass.</span>':''}${l.remed===1&&(S.talk||[]).slice(-3).some(r=>(r.rev||[]).includes(l.id))?'<span class="note">You slipped on this in Talk.</span>':l.remed===1?'<span class="note">Remedial: a key prerequisite of something you got stuck on.</span>':l.remed===2?'<span class="note">Warm-up: your next lesson builds on this, and it\'s due.</span>':''}${l.type==='lesson'&&S.t[l.id]?.ev>0?`<span class="note">${Math.round(S.t[l.id].ev*100)}% already shown in placement or the mock test</span>`:''}</button>`}
+  return `<button class="task" data-a="task" data-t="${l.type}" data-id="${l.id||''}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${l.type==='quiz'?'◷':'🔓'}</span>${lab}</span><span class="tx">${xpEst(l)} XP</span></span>${tp?`<span class="tsub">${SECT?`Section ${STR[tp.s]}${l.type==='lesson'?` · ${secCount(tp.s)}`:''}`:STR[tp.s]}</span><span class="tname">${tp.n}</span>`:'<span class="tname">Timed mixed quiz on everything you\'ve learned</span>'}${bar?`<span class="prow">${bar}</span>`:''}${l.type==='lesson'&&tp.rec?'<span class="note">Recommended</span>':''}${l.type==='lesson'&&LATER.has(l.id)?'<span class="note">Better tomorrow: it builds on today\'s lessons</span>':''}${fail?'<span class="note">Paused earlier; second attempts usually pass.</span>':''}${l.remed===1&&(S.talk||[]).slice(-3).some(r=>(r.rev||[]).includes(l.id))?'<span class="note">You slipped on this in Talk.</span>':l.remed===1?'<span class="note">Remedial: a key prerequisite of something you got stuck on.</span>':l.remed===2?'<span class="note">Warm-up: your next lesson builds on this, and it\'s due.</span>':''}${l.type==='lesson'&&S.t[l.id]?.ev>0?`<span class="note">${Math.round(S.t[l.id].ev*100)}% already shown in placement or the mock test</span>`:''}</button>`}
 function histHTML(){const items=[],pend={};for(const l of S.log){if(l.k==='q'){pend[l.id]=(pend[l.id]||0)+(l.xp||0);continue}
     if(l.k==='diag'){const p=items[items.length-1];if(p&&p.k==='diag'&&dk(p.t)===dk(l.t)){p.n++;p.xp+=l.xp||0;p.t=l.t;continue}items.push({t:l.t,k:'diag',n:1,xp:l.xp||0});continue}
     let xp=l.xp||0;if(l.id&&pend[l.id]){xp+=pend[l.id];pend[l.id]=0}items.push({t:l.t,k:l.k,id:l.id,ok:l.ok,xp})}
