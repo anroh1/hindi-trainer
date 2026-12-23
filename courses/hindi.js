@@ -137,7 +137,7 @@ globalThis.EXT=Object.assign(globalThis.EXT||{},{teach:lgTeachWords,fb:lgFbSay})
 // only makes sense with options on show, or when a wrong option would pass as right once typing slips are forgiven.
 const lgProdTopic=id=>!!TOP[id]&&(LG.prod||['C','S','W']).includes(TOP[id].s);
 const lgFlat=x=>lgPlain(x).replace(/\s+/g,' ').trim(),lgSt=x=>x.replace(/[?!.,;:।…]/g,'');
-// Speaking and writing sentences can be said more than one right way, so there the gap shows the first letter of each missing word (cue), and a sentence
+// Speaking and writing sentences can be said more than one right way, so there the first letter of each missing word can be shown (cue): only after a try that didn't match, or an empty Check, and a sentence
 // whose options differ all over (or are free sentences) gets one or two of its words as the gap instead: a different place each time, never a word the question already shows.
 function lgProd(q,id){if(!q||q.kind!=='mcq'||q.noProd||/of these|gsay/i.test(q.q))return null;const A=lgFlat(q.ch[q.ans]);if(!LG.re.test(A)||/[a-z]/i.test(A)||lgIsNum(A))return null;   // not every keyboard has the script's digits
   const a=A.split(' '),W=q.ch.filter((_,j)=>j!==q.ans).map(x=>lgFlat(x).split(' ')),cue=!!q.bank&&!!id&&!!TOP[id]&&TOP[id].s!=='C';let g=lgGap(a,W,q);
@@ -158,8 +158,8 @@ function lgProdMk(q,a,W,gap,cue){const A=a.join(' '),n=gap.filter(Boolean).lengt
   for(const w of W){if(!(cue&&same(w))&&bad(cut(w)))return null;if(bad(w.join(' ')))return null}
   if(lgPlain(q.q).split(/\s+/).some(w=>lgSt(w)&&prodOk(t,lgSt(w))))return null;   // the question gives the answer away
   t.sk=alts.map(x=>prodSk(LG.rom(x)));if(W.some(w=>[cut(w),w.join(' ')].some(v=>!(cue&&lgSt(v)===ans)&&prodOk(t,LG.rom(v)))))delete t.sk;
-  const c1=w=>cue?[...lgSt(w)][0]+'___':'___',gl=a.map((x,i)=>gap[i]?c1(x)+(cue?(x.match(/[?!.,;:।…]+$/)||[''])[0]:''):x).join(' '),line=whole||cue?`<div class="gapline">${LG.sc(cue?gl:gl.replace(/___( ___)+/g,'___'))}</div>`:'';
-  return {...t,q:q.q.replace(/\s*[—–:-]\s*which is right\?/i,'')+line,ans,rom,full:A,show:`${LG.sc(ans)} (${rm(rom)})`,steps:q.steps,viz:q.viz,ph:'type or say it'}}
+  const c1=w=>cue?`<span class="cl" hidden>${[...lgSt(w)][0]}</span>___`:'___',gl=a.map((x,i)=>gap[i]?c1(x)+(cue?(x.match(/[?!.,;:।…]+$/)||[''])[0]:''):x).join(' '),line=whole||cue?`<div class="gapline">${LG.sc(cue?gl:gl.replace(/___( ___)+/g,'___'))}</div>`:'';
+  return {...t,...(cue?{cue:1}:{}),q:q.q.replace(/\s*[—–:-]\s*which is right\?/i,'')+line,ans,rom,full:A,show:`${LG.sc(ans)} (${rm(rom)})`,steps:q.steps,viz:q.viz,ph:'type or say it'}}
 // ---------- words already known (23 Dec 2026) ----------
 // A word can sit in the lists of two lessons that don't build on each other. Whichever comes second counts it as done: same word, meanings that share
 // a word, learned elsewhere and not overdue for review there. Sources: other word lessons, and the lessons that teach words themselves (LG.wordLessons).
