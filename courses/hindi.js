@@ -36,8 +36,10 @@ function lgHeardWhy(l,xs){const L=c=>L_ALL.find(y=>y[0]===c),w={},sc=LG.sc;
 function lgLetterQ(l,dir,pool=L_ALL){const w=lgNear(l,pool),sc=LG.sc;
   return Object.assign(dir?mcq(`Which letter says ${rm(l[1])} (${l[2]})?`,l[0],w.map(x=>x[0]),[`${rm(l[1])} = ${sc(l[0])}: ${l[2]}.${CONF[l[0]]?` Don't mix it up with ${sc(CONF[l[0]])}.`:''} ${sayL(l[0])}`])
    :mcq(`What sound is ${lgBig(l[0])}?`,l[1],w.map(x=>x[1]),[`${sc(l[0])} = ${lSay(l)}. ${sayL(l[0])}`]),{it:l[0]})}
+// श and ष sound the same: never both on offer by ear
+const lgSh=l=>/^(sha|ṣha|ṣa)$/.test(l[1].normalize('NFC'));
 // hear a letter, pick it (letters with no good lone clip are asked by sight instead)
-function lgSoundQ(l,pool=L_ALL){if(LG.noAud&&LG.noAud.has(l[0]))return lgLetterQ(l,true,pool);const w=lgNear(l,pool).map(x=>x[0]);
+function lgSoundQ(l,pool=L_ALL){if(LG.noAud&&LG.noAud.has(l[0]))return lgLetterQ(l,true,pool);const w=lgNear(l,lgSh(l)?pool.filter(x=>x===l||!lgSh(x)):pool).map(x=>x[0]);
   return mcq(sayQ(l[0],'Which letter did you hear?'),l[0],w,[`The clip was ${LG.sc(l[0])}: ${lSay(l)}.`],{why:lgHeardWhy(l,w),it:l[0]})}
 // a coverage item for letter lessons: 1st test by sight, 2nd by sight or by ear
 function lgLetterItem(l,n,pool){if(n%2===0)return lgLetterQ(l,false,pool);if(Math.random()<.5||LG.noAud&&LG.noAud.has(l[0]))return lgLetterQ(l,true,pool);return lgSoundQ(l,pool)}
@@ -45,14 +47,18 @@ function lgLetterItem(l,n,pool){if(n%2===0)return lgLetterQ(l,false,pool);if(Mat
 const lgNoRep=(st,k,pool,n=8)=>{st[k]=st[k]||[];let x,t=0;do x=pick(pool);while(st[k].includes(x)&&++t<50);st[k].push(x);if(st[k].length>n)st[k].shift();return x};
 // consonant + vowel sign
 function lgSylQ(){const c=pick(CONS),m=pick(MATRA.slice(0,9)),x=c[0]+m[0];return lgQ(`What sound is ${lgBig(x,1.6)}?`,LG.rom1(x),MATRA.slice(0,9).filter(y=>y!==m).map(y=>LG.rom1(c[0]+y[0])),[`${LG.sc(c[0])} + ${LG.sc(m[0])} = ${rm(LG.rom1(x))}.`])}
+// a meaning asked as a question: leave out a note in brackets that gives the word away; every listed word with that meaning is right
+const lgAsk=(m,w)=>m.replace(/\s*\([^()]*\)/g,b=>b.normalize('NFC').includes(w.normalize('NFC'))?'':b).trim()||m;
+const lgSame1=(m,n)=>{const f=x=>x.split(/[;,/]/).map(y=>y.trim().toLowerCase()).filter(Boolean),a=f(m);return f(n).some(x=>a.includes(x))};
+const lgAlt=(w,L)=>L.filter(x=>x[0]!==w[0]&&x[1]===w[1]).map(x=>x[0]);
 function lgTypeQ(st){const N=LG.name;if(Math.random()<.5){const l=lgNoRep(st,'tl',LG.typeLetters||L_ALL);return txt(`Type the ${N} letter for ${rm(l[1])} (${l[2]})`,l[0],[`${rm(l[1])} = ${LG.sc(l[0])}.`],{loose:true,ph:`type in ${N}`})}
-  const w=lgNoRep(st,'tw',LG.typeWords);return txt(`Type the ${N} for <b>${w[1]}</b>`,w[0],[`${w[1]} = ${LG.sc(w[0])} (${rm(LG.rom(w[0]))}).`],{loose:true,ph:`type in ${N}`})}
+  const w=lgNoRep(st,'tw',LG.typeWords);return txt(`Type the ${N} for <b>${lgAsk(w[1],w[0])}</b>`,w[0],[`${w[1]} = ${LG.sc(w[0])} (${rm(LG.rom(w[0]))}).`],{loose:true,alt:lgAlt(w,LG.typeWords),ph:`type in ${N}`})}
 function lgHearWordQ(st){const H=LG.hearWords,v=lgNoRep(st,'hw',H),w=v[0],alts=[...LG.mut(w),...shuf(H).slice(0,4).map(x=>x[0])].filter((x,i,a)=>x!==w&&a.indexOf(x)===i).slice(0,3);
   return mcq(sayQ(w,'Which word did you hear?'),w,alts,[`${LG.sc(w)} (${rm(LG.rom(w))}): ${v[1]}.`])}
-function lgHearMeanQ(st){const H=LG.hearWords,v=lgNoRep(st,'hm',H);return lgQ(sayQ(v[0],'What does it mean?'),v[1],shuf(H.filter(x=>x[1]!==v[1])).slice(0,6).map(x=>x[1]),[`${LG.sc(v[0])} (${rm(LG.rom(v[0]))}) = ${v[1]}.`])}
+function lgHearMeanQ(st){const H=LG.hearWords,v=lgNoRep(st,'hm',H);return lgQ(sayQ(v[0],'What does it mean?'),v[1],shuf(H.filter(x=>!lgSame1(x[1],v[1]))).slice(0,6).map(x=>x[1]),[`${LG.sc(v[0])} (${rm(LG.rom(v[0]))}) = ${v[1]}.`])}
 function lgHearTypeQ(st){const w=lgNoRep(st,'ht',[...(LG.dictWords||[]),...(LG.hearTypeWords||LG.typeWords).map(x=>x[0])]);return txt(sayQ(w,`Type the word you hear, in ${LG.name}.`),w,[`${LG.sc(w)} (${rm(LG.rom(w))}).`],{loose:true,ph:`type in ${LG.name}`})}
-function lgMeanQ(st){const M=LG.meanWords,v=lgNoRep(st,'mn',M),o=M.filter(x=>x[0]!==v[0]&&x[1]!==v[1]),sc=LG.sc;
-  return Math.random()<.5?lgQ(`What does ${sc(v[0])} mean?`,v[1],shuf(o).slice(0,6).map(x=>x[1]),[`${sc(v[0])} (${rm(LG.rom(v[0]))}) = ${v[1]}.`]):lgQ(`Which word means <b>${v[1]}</b>?`,v[0],shuf(o).slice(0,6).map(x=>x[0]),[`${v[1]} = ${sc(v[0])} (${rm(LG.rom(v[0]))}).`])}
+function lgMeanQ(st){const M=LG.meanWords,v=lgNoRep(st,'mn',M),o=M.filter(x=>x[0]!==v[0]&&!lgSame1(x[1],v[1])),sc=LG.sc;
+  return Math.random()<.5?lgQ(`What does ${sc(v[0])} mean?`,v[1],shuf(o).slice(0,6).map(x=>x[1]),[`${sc(v[0])} (${rm(LG.rom(v[0]))}) = ${v[1]}.`]):lgQ(`Which word means <b>${lgAsk(v[1],v[0])}</b>?`,v[0],shuf(o).slice(0,6).map(x=>x[0]),[`${v[1]} = ${sc(v[0])} (${rm(LG.rom(v[0]))}).`])}
 const lgDigit=d=>String.fromCodePoint(LG.digit0+ +d);
 function lgDigitQ(){const n=R(1,9999),g=String(n).split('').map(lgDigit).join('');return num(`What number is ${lgBig(g,1.5)}?`,n,[`${g.split('').map((c,i)=>LG.sc(c)+' = '+String(n)[i]).join(', ')}.`])}
 // vowels only: vowel letters by sight (both ways) and by ear, and vowel signs on consonants
@@ -125,7 +131,7 @@ function lgVocab(spec){if(!spec||!spec.length)return;if(!STR.V)STR.V='Vocabulary
     const W=v.w,M=W.map(r=>r[1]),S=W.map(r=>r[0]);
     const table=`<table class="vtab"><tbody>${W.map(([w,m])=>`<tr><td>${LG.sc(w)}</td><td>${rm(LG.rom(w))}</td><td>${m}</td></tr>`).join('')}</tbody></table>`;
     const g1=(x,n)=>mcq(sayQ(x[0],`${LG.sc(x[0])}: what does it mean?`),x[1],n===0?far(x[1]):others(x[1],M),[`${LG.sc(x[0])} (${rm(LG.rom(x[0]))}) = ${x[1]}.`]),
-      g2=x=>mcq(`Which is <b>${x[1]}</b>?`,LG.sc(x[0]),others(x[0],S,W.filter(r=>r[1]===x[1]).map(r=>r[0])).map(w=>LG.sc(w)),[`${x[1]} = ${LG.sc(x[0])} (${rm(LG.rom(x[0]))}).`]);
+      g2=x=>mcq(`Which is <b>${lgAsk(x[1],x[0])}</b>?`,LG.sc(x[0]),others(x[0],S,W.filter(r=>r[1]===x[1]).map(r=>r[0])).map(w=>LG.sc(w)),[`${x[1]} = ${LG.sc(x[0])} (${rm(LG.rom(x[0]))}).`]);
     const kp=[{n:'Word → meaning',t:`New words for <b>${Y.n}</b>. Learn these first: the lesson uses them. Tap a word to hear it.${table}`,noEx:1,list:table,items:W,cover:2,gi:g1,g:()=>g1(pick(W),0)},
       {n:'Meaning → word',t:`Now the other way: pick the ${LG.name} for the meaning.${table}`,noEx:1,list:table,items:W,cover:1,gi:g2,g:()=>g2(pick(W))}];
     T.splice(y,0,{id:v.id,s:'V',n:v.n,pre:v.pre.slice(),enc:{},vocab:1,fo:v.f,chk:'You know every word in the list, both ways.',kp})}}
@@ -738,7 +744,7 @@ const T=[
  {n:'From the sound',form:1,t:`Set up a Hindi keyboard (see the Plan page: on the iPhone, Hindi – Transliteration lets you type ${rm('ghar')} and pick ${hd('घर')}). Then type the Hindi for a word written in romanisation. Watch the long and short vowels: ${rm('i')} is ${hd('ि')}, ${rm('ī')} is ${hd('ी')}.`,
   g:()=>{const w=pick([...HN_WORDS,...HV.map(x=>x[0])].filter(x=>!/[़ँ]/.test(x)&&!HN_SAY[x]));return lgRomTypeQ(w)}},
  {n:'From the meaning',mix:true,pre:['r3'],t:`Last step: type the Hindi word for an English meaning.`,
-  g:()=>{const v=pick(HV.filter(x=>!/[़ँ]/.test(x[0])));return txt(`Type the Hindi for <b>${v[1]}</b>`,v[0],[`${v[1]} = ${hd(v[0])} (${rm(hnRom(v[0]))}).`],{loose:true,ph:'type in Hindi'})}}]},
+  g:()=>{const v=pick(HV.filter(x=>!/[़ँ]/.test(x[0])));return txt(`Type the Hindi for <b>${lgAsk(v[1],v[0])}</b>`,v[0],[`${v[1]} = ${hd(v[0])} (${rm(hnRom(v[0]))}).`],{loose:true,alt:lgAlt(v,HV),ph:'type in Hindi'})}}]},
 {id:'l1',s:'L',n:'L1 Sounds',pre:['r1f'],enc:{r1f:.2},chk:'Your family says your ट/त and द/ड sound right.',kp:[
  {n:'The silent a',t:`A short ${rm('a')} at the end of a word is silent, and often one in the middle too. Say each word aloud, then pick how it's said.`,
   g:hnBank([['घर','ghar',['ghara','gar','ghaar']],['कमरा','kamrā',['kamarā','kamra','kmarā']],['समझ','samajh',['samjh','samjha','samajha']],['लड़का','laṛkā',['laṛakā','laṛka','larakā']],['बहन','bahan',['bahana','bahn','behena']],['अपना','apnā',['apanā','apna','apanna']],['करता','kartā',['karatā','karta','kartaa']],['सड़क','saṛak',['saṛaka','saṛk','saṛakā']]].map(([h,r,w])=>[`How is ${hd(h)} said?`,r,w,`${hd(h)} = ${rm(r)}. ${say(h)}`]))},
@@ -885,9 +891,12 @@ const LG_HAVE=new Set(["audio/hi/f1011458.mp3", "audio/hi/f101oaj1.mp3", "audio/
 document.head.insertAdjacentHTML('beforeend',`<style>.gsay{display:inline-flex;gap:6px;margin:6px 0;flex-wrap:wrap;align-items:center}.gsay .btn{min-height:40px;padding:6px 14px}.gsay .btn.on{outline:2px solid var(--hi)}
 .vtab{border-collapse:collapse;margin:10px 0;width:100%}.vtab td{padding:6px 8px;border-bottom:1px solid var(--line,#444);vertical-align:middle}.vtab td:first-child{font-size:1.25em;white-space:nowrap}.vtab td:nth-child(2){opacity:.75;white-space:nowrap}.lwords{margin:10px 0 4px;padding:10px 12px;border:1px dashed var(--line,#444);border-radius:10px}.lwords .row{gap:8px;margin:0}.lwl{display:flex;flex-wrap:wrap;gap:4px 6px}.lw{margin:2px 0}.lw .btn{min-height:36px;padding:4px 12px}
 .fbsay{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0}.arep{background:none;border:0;color:var(--mut,#999);text-decoration:underline;font:inherit;font-size:.85em;cursor:pointer;padding:4px}</style>`);
-let LG_A=null;
-function lgPlay(box,rate){if(LG_A){LG_A.onended=null;LG_A.pause()}const fs=box.dataset.f.split(' ');let i=0;
-  const next=()=>{if(i>=fs.length){box.querySelectorAll('.btn').forEach(b=>b.classList.remove('on'));return}const a=new Audio(fs[i++]);a.playbackRate=rate;a.preservesPitch=true;LG_A=a;a.onended=()=>setTimeout(next,450);
+let LG_A=null,LG_TM=0;
+// silence: before another clip, when the question changes, and while the microphone listens
+function lgStop(){clearTimeout(LG_TM);if(LG_A){LG_A.onended=null;LG_A.pause();LG_A=null}}
+globalThis.EXT=globalThis.EXT||{};{const prev=EXT.leave;EXT.leave=()=>{if(prev)prev();lgStop()}}
+function lgPlay(box,rate){lgStop();const fs=box.dataset.f.split(' ');let i=0;
+  const next=()=>{if(i>=fs.length){box.querySelectorAll('.btn').forEach(b=>b.classList.remove('on'));return}const a=new Audio(fs[i++]);a.playbackRate=rate;a.preservesPitch=true;LG_A=a;a.onended=()=>{LG_TM=setTimeout(next,450)};
     a.onerror=()=>{if(!box.querySelector('.note'))box.insertAdjacentHTML('beforeend','<span class="note"> The audio clip failed to load.</span>')};a.play().catch(()=>{})};next();lgRepBtn(box)}
 // "Sounds wrong?" appears next to a clip once it has been played
 function lgRepBtn(box){if(box.querySelector('.arep')||box.closest('.lwl'))return;const fs=box.dataset.f.split(' '),fl=(S.flags||[]).some(f=>f.audio===box.dataset.f&&!f.undone);
@@ -973,24 +982,26 @@ function curQ(){if(typeof cur==='undefined'||!cur||cur.ph==='teach'||cur.fb)retu
 function speakTarget(q){if(q.kind!=='mcq')return null;const t=vplain(q.ch[q.ans]);return LG.re.test(t)?t:null}
 // a produced answer: the mic writes what it heard into the box, and you check it before sending, so a mishearing costs nothing
 function vxProd(){const i=document.querySelector('#run .stp.now #in0, #run #in0');if(!i||i.readOnly||document.querySelector('[data-vxp]'))return;i.insertAdjacentHTML('afterend',' <button class="btn" type="button" data-vxp="1" aria-label="Say it">🎤</button>')}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-vxp]');if(!b)return;e.preventDefault();if(VXR){try{VXR.stop()}catch(_){}return}const i=document.getElementById('in0'),r=new (getSR())();VXR=r;r.lang=LOCALE;r.interimResults=true;b.classList.add('on');
-  const end=()=>{VXR=null;b.classList.remove('on')};r.onresult=ev=>{i.value=[...ev.results].map(x=>x[0].transcript).join(' ').trim()};r.onend=end;r.onerror=ev=>{end();if(ev.error==='not-allowed')i.placeholder='microphone blocked: type it';if(ev.error==='language-not-supported'||ev.error==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}b.remove()}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vxp]');if(!b)return;e.preventDefault();if(VXR){try{VXR.stop()}catch(_){}return}const i=document.getElementById('in0'),r=new (getSR())();VXR=r;r.lang=LOCALE;r.interimResults=true;b.classList.add('on');if(typeof lgStop==='function')lgStop();
+  const end=()=>{VXR=null;b.classList.remove('on')};r.onresult=ev=>{if(!i.readOnly&&i.isConnected)i.value=[...ev.results].map(x=>x[0].transcript).join(' ').trim()};r.onend=end;r.onerror=ev=>{end();if(ev.error==='not-allowed')i.placeholder='microphone blocked: type it';if(ev.error==='language-not-supported'||ev.error==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}b.remove()}};
   setTimeout(()=>{if(VXR===r)try{r.stop()}catch(_){}},9000);try{r.start()}catch(_){end()}});
-function vxInject(){if(!getSR()||srBad())return;const c=curQ();if(!c)return;if(c.q.prod){vxProd();return}const {q,id}=c,top=baseId(id||'');if(!(top in SPEAK)||muted()||q._vxoff)return;const tg=speakTarget(q);if(!tg)return;
+function vxInject(){document.querySelectorAll('.vxlock').forEach(e=>{if(!e.querySelector('[data-vx]'))e.classList.remove('vxlock')});   // the question it belonged to has gone
+  if(VXR&&!document.querySelector('[data-vx].on,[data-vxp].on')){try{VXR.abort()}catch(e){}VXR=null}
+  if(!getSR()||srBad())return;const c=curQ();if(!c)return;if(c.q.prod){vxProd();return}const {q,id}=c,top=baseId(id||'');if(!(top in SPEAK)||muted()||q._vxoff)return;const tg=speakTarget(q);if(!tg)return;
   const now=document.querySelector('#run .stp.now')||document.querySelector('#run');const qel=now&&[...now.querySelectorAll('.q')].find(e=>!e.closest('.ex,.stp.past'));if(!qel)return;
   const opts=qel.parentElement.querySelector('.opts');if(!opts||opts.parentElement.querySelector('.vxa'))return;
   const lim=SPEAK[top]||0;q._vx={tg,lim,others:q.ch.filter((_,j)=>j!==q.ans).map(vplain)};
   opts.insertAdjacentHTML('beforebegin',`<div class="vxa"><button class="btn go" type="button" data-vx="1">🎤 Speak</button><button class="btn ghost" type="button" data-vxmute="1">Can't speak right now</button><span class="note" data-vxn>${lim?`Say the right one. Start within ${lim/1000} seconds.`:'Say the right one.'}</span></div>`);
   now.classList.add('vxlock');opts.querySelectorAll('.opt').forEach(o=>{o.disabled=true})}
 // back to picking: for this question, or (Can't speak right now) for the next half hour
-function vxPick(btn,q,msg){if(VXR){try{VXR.abort()}catch(e){}VXR=null}q._vxoff=1;const now=btn.closest('.vxlock');if(now){now.classList.remove('vxlock');now.querySelectorAll('.opts .opt').forEach(o=>{o.disabled=false})}
+function vxPick(btn,q,msg){if(VXR){try{VXR.abort()}catch(e){}VXR=null}q._vxoff=1;delete q.vo;const now=btn.closest('.vxlock');if(now){now.classList.remove('vxlock');now.querySelectorAll('.opts .opt').forEach(o=>{o.disabled=false})}
   const a=btn.closest('.vxa');if(a)a.innerHTML=`<span class="note" role="status">${msg}</span>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-vxmute]');if(!b)return;e.preventDefault();e.stopPropagation();const c=curQ();try{localStorage.setItem(MUTEK,Date.now()+MUTE_MS)}catch(_){}if(c)vxPick(b,c.q,'Speaking is off for 30 minutes. Pick the answer.')},true);
 let VXR=null;
 function vxListen(btn){const c=curQ();if(!c||!c.q._vx)return;const {q}=c,{tg,lim,others}=q._vx,note=btn.parentElement.querySelector('[data-vxn]');
   if(VXR){try{VXR.abort()}catch(e){}VXR=null}
   const SR=getSR();const r=new SR();VXR=r;r.lang=LOCALE;r.maxAlternatives=5;r.interimResults=true;r.continuous=false;
-  const t0=performance.now();let heardAt=0,done=false,timer=0,hard=0;btn.classList.add('on');btn.textContent='🎤 Listening…';
+  if(typeof lgStop==='function')lgStop();let t0=performance.now(),heardAt=0,done=false,timer=0,hard=0;btn.classList.add('on');btn.textContent='🎤 Listening…';
   const stop=()=>{clearTimeout(timer);clearTimeout(hard);btn.classList.remove('on');btn.textContent='🎤 Speak again';VXR=null};
   const finish=(alts,late)=>{if(done||q._vxoff)return;done=true;stop();try{r.abort()}catch(e){}
     const m=alts.length?vxMatch(alts,tg,others):{ok:false,d:0,s:''};
@@ -1008,8 +1019,8 @@ function vxListen(btn){const c=curQ();if(!c||!c.q._vx)return;const {q}=c,{tg,lim
     if(er==='language-not-supported'||er==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}vxPick(btn,q,'Speaking doesn\'t work in this browser. Pick the answer.');return}
     vxPick(btn,q,'Speech recognition isn\'t working right now. Pick the answer.')};
   r.onend=()=>{if(!done&&!heardAt&&lim){finish([],true)}else if(!done)stop()};
-  if(lim)timer=setTimeout(()=>{if(!heardAt)finish([],true)},lim);
-  hard=setTimeout(()=>{try{r.stop()}catch(e){}},(lim||4000)+9000);
+  // the clock starts once the microphone is on, not while the browser is still asking for it
+  r.onstart=()=>{t0=performance.now();if(lim)timer=setTimeout(()=>{if(!heardAt)finish([],true)},lim);hard=setTimeout(()=>{try{r.stop()}catch(e){}},(lim||4000)+9000)};
   try{r.start()}catch(e){stop();vxPick(btn,q,'Could not start the microphone. Pick the answer.')}}
 globalThis.EXT=globalThis.EXT||{};
 {const prev=EXT.fb;EXT.fb=(q,...a)=>{const p=prev?prev(q,...a)||'':'';if(!q||!q.vo)return p;const v=q.vo;
@@ -1116,7 +1127,7 @@ async function audioUp(s){const ac=new AudioContext();s.ac=ac;await ac.resume();
   const node=new AudioWorkletNode(ac,'vx-pcm');s.node=node;let src;
   const fake=dev('mic');
   if(fake){const buf=await ac.decodeAudioData(await (await fetch(fake)).arrayBuffer());s.fakeBuf=buf;src=ac.createGain();s.fakeGain=src;}   // test hook: VXT.say() plays the clip into the mic path
-  else{s.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});src=ac.createMediaStreamSource(s.stream)}
+  else{s.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(!s.live){s.stream.getTracks().forEach(t=>t.stop());throw Error('ended')}src=ac.createMediaStreamSource(s.stream)}
   src.connect(node);const sink=ac.createGain();sink.gain.value=0;node.connect(sink).connect(ac.destination);
   node.port.onmessage=e=>{const {pcm,rms}=e.data;if(!s.live)return;const open=s.free||s.ptt;
     if(open&&rms>0.02){s.spokeMs+=40;s.lastVoice=performance.now()}
@@ -1129,7 +1140,8 @@ function hush(s){for(const n of s.srcs)try{n.stop()}catch(e){}s.srcs=[];s.nextT=
 // ---- session ----
 async function talkStart(){const c=kcfg();if(!c.key||!unlocked())return homePanel();
   const s={topic:TK.topic,t:Date.now(),live:true,free:true,ptt:false,spokeMs:0,lines:[],marks:[],handle:null,retried:false,ready:false,secs:0,me:null,ai:null,qq:Promise.resolve(),wordsMet:new Map};
-  SES=s;sessPanel();try{await audioUp(s)}catch(e){SES=null;return homePanel(`Couldn't start the microphone: ${vesc(e.message)}. Allow microphone access for this site and try again.`)}
+  SES=s;sessPanel();try{await audioUp(s)}catch(e){if(!s.live)return;s.live=false;SES=null;return homePanel(`Couldn't start the microphone: ${vesc(e.message)}. Allow microphone access for this site and try again.`)}
+  if(!s.live)return;
   s.sys=sysPrompt(s.topic);s.again=!!(TK.again&&TK.again.topic===s.topic);s.known=known().words;s.clock=setInterval(()=>{if(s.ready){s.secs++;clock()}},1000);connect(s)}
 function connect(s,withLang=true){const c=kcfg();s.ready=false;status('Connecting…');
   const w=new WebSocket(`${dev('live')||LIVE_URL}?key=${encodeURIComponent(c.key)}`);s.ws=w;s.withLang=withLang;
@@ -1192,10 +1204,10 @@ async function talkEnd(why,detail=''){const s=SES;if(!s||!s.live)return;s.live=f
     errs,words,fixes:s.marks.filter(m=>m.state==='done'&&!m.ok).slice(-12).map(m=>({said:m.line,fix:m.corrected,note:m.note}))};
   // slips in 2 separate turns on a mastered lesson bring its review forward. A possible mishearing, a line the learner says was right, and a slip they put right themselves don't count. A talk never fails or un-learns anything itself.
   const slip={};for(const m of s.marks)if(m.lesson&&!m.ok&&!m.mis&&!m.self)slip[m.lesson]=(slip[m.lesson]||0)+1;
-  if(s.secs>=20){rec.rev=Object.keys(slip).filter(id=>slip[id]>=SLIPS&&learned(id)).sort((a,b)=>slip[b]-slip[a]).slice(0,FIX_N);for(const id of rec.rev)if(!S.remed.includes(id))S.remed.push(id);
+  if(s.secs>=20){rec.rev=Object.keys(slip).filter(id=>slip[id]>=SLIPS&&learned(id)).sort((a,b)=>slip[b]-slip[a]).slice(0,FIX_N);rec.rev.forEach(addRemed);
     S.talk=S.talk||[];S.talk.push(rec);if(S.talk.length>60)S.talk.splice(0,S.talk.length-60);save()}
   const qs=s.lines.filter(l=>l.who==='ai'&&!l.cut&&l.text.trim()).slice(0,AGAIN_N).map(l=>l.text.trim());TK.again=!s.again&&qs.length>=3?{topic:s.topic,qs}:null;
-  SES=null;sumPanel(rec,why,detail,s.secs<20)}
+  if(SES!==s)return;SES=null;sumPanel(rec,why,detail,s.secs<20)}
 function sumPanel(r,why,detail,short){const d=dlg(),top=Object.entries(r.errs).sort((a,b)=>b[1]-a[1]).slice(0,4);
   detail=String(detail).trim().replace(/\.+$/,'');const msg={quota:`The free-tier limit was reached (${vesc(detail.trim())}). Try again later or tomorrow.`,key:`Google refused the key: ${vesc(detail.trim())}. Check it under <b>API key</b>.`,dropped:`The connection to Google dropped and didn't come back${detail.trim()?` (${vesc(detail.trim())})`:''}. What you said up to then is saved below.`}[why]||'';
   d.innerHTML=`<div class="vxtop"><h3>Session summary</h3><button class="btn ghost" data-vk="close">Close</button></div>${msg?`<div class="fb no vxmsg">${msg}</div>`:''}

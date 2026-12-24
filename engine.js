@@ -21,7 +21,7 @@ let S=fresh();
 // calendar day of a time, and back
 function dk(t){const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
 function dayT(k){const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).getTime()}
-function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null,pl:null,dx:{},dxv:0}}
+function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null,pl:null,dx:{},dxv:0,grav:{}}}
 // Language courses (our choice): however fast the learner, the first gaps only double (about 1, 2, 4, 8, 16 days). A new language is thousands of small,
 // weakly linked items, so later work refreshes fewer of them than in maths. After EARLY passes' worth, speed stretches the gaps again.
 const EARLY=MOD.early??(MOD.lang?4:0);
@@ -38,6 +38,22 @@ const isDue=(id,t=Date.now())=>learned(id)&&dueAt(id)<=t;
 const SECT=MOD.sections?Object.fromEntries(Object.keys(STR).map((k,i)=>[k,i])):null;
 const secCount=k=>{const a=T.filter(t=>t.s===k&&!t.rec);return `${a.filter(t=>learned(t.id)).length} of ${a.length} done`};
 const frontier=id=>!learned(id)&&TOP[id].pre.every(learned);
+// Priority on screen (Math Academy calls it gravity, and so does the code): skills the learner aims at, set on the skill map. Lessons on the way to them are pulled forward: GRAV_RUN in a row, then one from
+// elsewhere, so the front stays broad. Prerequisites, reviews and the daily depth limit still apply. S.grav = {id: {on, at}}; at most GRAV_MAX, since prioritising
+// everything prioritises nothing (Roberts: two or three). A skill drops out once it is learned.
+const GRAV_MAX=3,GRAV_RUN=2;   // the run length is our choice
+const gravOn=()=>Object.entries((typeof S!=='undefined'&&S.grav)||{}).filter(([id,g])=>g.on&&TOP[id]&&!learned(id)).sort((a,b)=>b[1].at-a[1].at).slice(0,GRAV_MAX).map(x=>x[0]);
+// everything a skill needs, itself included, with the numbered word lessons that come before those it needs
+const wayTo=id=>{const o=new Set([id]),q=[id];while(q.length){const t=TOP[q.pop()],ps=t.vocab?[...t.pre,...T.slice(0,T.indexOf(t)).filter(y=>y.vocab&&y.fo===t.fo).map(y=>y.id)]:t.pre;for(const p of ps)if(!o.has(p)){o.add(p);q.push(p)}}return o};
+let GRAV=new Map;   // refreshed by nextTask: lesson on the way → steps still to climb from it to a chosen skill
+function setGrav(){GRAV=new Map;for(const g of gravOn()){const way=wayTo(g),m={},go=id=>m[id]??(m[id]=id===g?0:1+Math.max(0,...(KIDS[id]||[]).filter(k=>way.has(k)&&!learned(k)).map(go)));
+  for(const id of way)GRAV.set(id,Math.max(GRAV.get(id)??0,go(id)))}}
+// lessons on the way done since the last one from elsewhere
+function gravRun(){const from=Math.min(...gravOn().map(id=>S.grav[id].at));let n=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.k!=='lesson')continue;if(l.t<from||!GRAV.has(l.id))break;n++}return n%(GRAV_RUN+1)}
+const gravTurn=()=>GRAV.size>0&&gravRun()<GRAV_RUN;
+// pull the way's lessons (longest climb first) into a list, GRAV_RUN to one
+function gravSort(les){if(!GRAV.size)return les;const P=les.filter(l=>GRAV.has(l.id)).sort((a,b)=>GRAV.get(b.id)-GRAV.get(a.id)),O=les.filter(l=>!GRAV.has(l.id)),out=[];let n=gravRun();
+  while(P.length||O.length){if(P.length&&(n<GRAV_RUN||!O.length)){out.push(P.shift());n++}else{out.push(O.shift());n=0}}return out}
 //<balance>
 // Strand balance (language courses, whose strands are skills that grow side by side; an exam course's are units, a few lessons each. MOD.balance = how far ahead a strand may get, our choice). A strand's progress is the share of its own lessons
 // learned, leaving out word lessons (they count towards the lesson they serve) and shared groundwork (what most other strands' first lessons need,
@@ -54,7 +70,7 @@ function heldBack(){const held=new Set;if(!BAL)return held;const P=strandProg(),
   const under=id=>{const o=new Set([id]),q=[id];while(q.length){const t=TOP[q.pop()],ps=t.vocab?[...t.pre,...T.slice(0,T.indexOf(t)).filter(y=>y.vocab&&y.fo===t.fo).map(y=>y.id)]:t.pre;for(const p of ps)if(un(p)&&!o.has(p)){o.add(p);q.push(p)}}return o};
   // the furthest-behind strand's next lesson: of those it could go for, the one that pushes the other strands ahead least
   for(const k of Object.keys(P))if(P[k]===min){let b=null;for(const id of BSTR[k])if(un(id)){const u=under(id),top=Math.max(...Object.keys(P).filter(j=>j!==k).map(j=>P[j]+BSTR[j].filter(x=>u.has(x)).length/BSTR[j].length),0);if(!b||top<b.top-1e-9||(top<b.top+1e-9&&u.size<b.u.size))b={u,top}}if(b)b.u.forEach(x=>need.add(x))}
-  for(const t of T){const k=strandOf(t.id);if(frontier(t.id)&&P[k]-min>Math.max(BAL,1.5/BSTR[k].length)&&!need.has(t.id)&&!begun(t.id))held.add(t.id)}
+  for(const t of T){const k=strandOf(t.id);if(frontier(t.id)&&P[k]-min>Math.max(BAL,1.5/BSTR[k].length)&&!need.has(t.id)&&!begun(t.id)&&!GRAV.has(t.id))held.add(t.id)}
   return held}
 //</balance>
 // Learning speed per learner-topic (TMAW ch. 29). A new topic starts from its neighbourhood: its learned prerequisites (weighted double)
@@ -162,10 +178,10 @@ const tooDeep=()=>{const m={},cap=paceCap()+sure();return T.filter(x=>!x.vocab&&
 const failedToday=()=>EXAM>Date.now()&&EXAM-Date.now()<DAY?[]:T.filter(x=>!x.vocab&&S.t[x.id]?.st==='failed'&&isToday(S.t[x.id].failAt)).map(x=>x.id);
 const setHeld=()=>{const b=[...heldBack()],f=failedToday();let d=tooDeep();LATER=new Set(SECT?d:[]);if(SECT)d=[];for(const h of [[...b,...f,...d],[...b,...f],b,[]]){HELD=new Set(h);if(!HELD.size||T.some(x=>open1(x.id)&&!HELD.has(x.id))||f.length&&h.length===b.length+f.length&&T.some(x=>isDue(x.id)))return}};   // reviews due are something to do instead of retrying today
 const offer=id=>open1(id)&&!HELD.has(id);
-function lessonPick(){const t=Date.now(),due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);let best=null;
-  for(const x of T)if(offer(x.id)){const c=due.filter(d=>(FLOW[x.id][d]||0)>=.5).length,sc=c*10-catchUp(x.id)*8-DEPTH[x.id]+Math.log2(1+CORE[x.id])-(S.t[x.id]?.st==='failed'?4:0);if(!best||sc>best.sc)best={id:x.id,sc}}
+function lessonPick(){const t=Date.now(),gt=gravTurn(),due=T.filter(x=>isDue(x.id,t)).map(x=>x.id);let best=null;
+  for(const x of T)if(offer(x.id)){const c=due.filter(d=>(FLOW[x.id][d]||0)>=.5).length,sc=c*10-catchUp(x.id)*8-DEPTH[x.id]+Math.log2(1+CORE[x.id])-(S.t[x.id]?.st==='failed'?4:0)+(GRAV.size&&gt===GRAV.has(x.id)?20:0);if(!best||sc>best.sc)best={id:x.id,sc}}
   return best&&best.id}
-function nextTask(){const t=Date.now();setHeld();S.remed=S.remed.filter(learned);
+function nextTask(){const t=Date.now();setGrav();setHeld();const gt=gravTurn(),pull=id=>gt===GRAV.has(id)&&GRAV.size?1:0;S.remed=S.remed.filter(learned);
   if(quizDue())return {type:'quiz',why:`You've earned ${xpSinceQuiz()} XP since your last quiz. Time for a timed, mixed check with no notes. Lessons and reviews wait until it's done.`};
   {const rr=revRun(),lp=rr>=REV_CAP&&lessonPick();if(lp)return {type:'lesson',id:lp,cap:rr,why:`You've done ${rr} reviews in a row, so here's something new. Your reviews are still listed below and will keep.`}}
   if(S.remed.length)return {type:'review',id:S.remed[0],why:'Remedial review: this is a key prerequisite for something you got stuck on.'};
@@ -175,13 +191,15 @@ function nextTask(){const t=Date.now();setHeld();S.remed=S.remed.filter(learned)
     for(const x of T)if(offer(x.id)){const c=covers(x.id,false);if(c>best.c)best={id:x.id,c,type:'lesson'}}
     return best.type==='lesson'?{type:'lesson',id:best.id,why:`New lesson. It also refreshes ${best.c} due review${best.c>1?'s':''}, which saves you doing them separately.`}:{type:'review',id:best.id,why:best.c>1?`Review due. Passing it also counts for ${best.c-1} other due topic${best.c>2?'s':''}.`:'Review due. Your memory of this is starting to fade, which is when a review strengthens it most.'}}
   const fr=T.filter(x=>frontier(x.id)&&!queued(x.id)&&!HELD.has(x.id));let best=null,bs=-1e9;const rec=S.recent.slice(-2);
-  for(const x of fr){let sc=0;if(cool(x.id))sc-=100;else if(S.t[x.id]?.st==='failed')sc-=4;sc-=catchUp(x.id)*8;if(!rec.includes(x.s))sc+=3;sc-=DEPTH[x.id]*.5;sc+=Math.log2(1+CORE[x.id])*.5;for(const [e,w] of Object.entries(FLOW[x.id]))if(learned(e)&&memNow(e,t)<.65)sc+=2*w;if(sc>bs){bs=sc;best=x}}
+  for(const x of fr){let sc=0;if(cool(x.id))sc-=100;else if(S.t[x.id]?.st==='failed')sc-=4;sc-=catchUp(x.id)*8;sc+=pull(x.id)*20;if(!rec.includes(x.s))sc+=3;sc-=DEPTH[x.id]*.5;sc+=Math.log2(1+CORE[x.id])*.5;for(const [e,w] of Object.entries(FLOW[x.id]))if(learned(e)&&memNow(e,t)<.65)sc+=2*w;if(sc>bs){bs=sc;best=x}}
   if(best&&bs>-50)return {type:'lesson',id:best.id,why:`New topic on your frontier: you've mastered all its prerequisites.${rec.includes(best.s)?'':' It\'s from a different strand than your last task, so similar topics don\'t blur together.'}`};
   if(best)return {type:'wait',id:best.id,why:`Take a short break from "${best.n}", then retry it. A pause lets the first attempt settle, and most second attempts pass.`};
   return {type:'idle'}}
 const cool=id=>{const s=S.t[id];return s&&s.st==='failed'&&Date.now()-s.failAt<30*60e3};
 
 // ---------- persistence ----------
+// queue a repair review; the time lets a merge tell a finished one from a waiting one
+const addRemed=id=>{if(!S.remed.includes(id))S.remed.push(id);if(S.t[id])S.t[id].rq=Date.now()};
 let db=null,dirty=false,writing=false,stimer=null;
 const syncMsg=x=>{$('#sync').textContent=x};let syncState='pending';
 const offline=x=>{syncState='local';syncMsg(x);if(!cur)renderNext()};
@@ -202,25 +220,38 @@ function deflateXP(y){if(!y||!Array.isArray(y.log))return y;const L=y.log,nextT=
     if(keep!==(l.xp||0)){if(!copied){y.log=L.map(e=>({...e}));copied=true}y.log[i].xp=keep;cut+=(l.xp||0)-keep}}
   const sum=y.log.reduce((a,l)=>a+(l.xp||0),0);
   if((y.xpv||0)<2){y.xp=y.log.length<500?sum:Math.max(sum,(y.xp||0)-cut);y.xpv=2}else if(y.log.length<500)y.xp=sum;return y}
-function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}dirty=true;clearTimeout(stimer);stimer=setTimeout(push,500)}
+function save(){S.updated=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}dirty=true;if(!tries)later(500)}
 const hhmm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-async function push(){if(!db||writing||!dirty)return;writing=true;dirty=false;
-  try{await Promise.race([db.doc(DOC).set({state:JSON.parse(JSON.stringify(S)),updated:S.updated}),new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),15000))]);syncMsg(`Saved to your account at ${hhmm(Date.now())}.`)}
-  catch(e){dirty=true;syncMsg(`Not saved to your account yet (${e&&e.code||'error'}); retrying. Your progress is kept on this device meanwhile.`);setTimeout(push,5000)}
-  writing=false;if(dirty)setTimeout(push,300)}
+// The account keeps one document per course, capped at 256 KiB, so the copy sent there holds only the newest past tasks that fit; this device keeps them all.
+const CLOUD_MAX=2e5,bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
+function forCloud(x){const y=JSON.parse(JSON.stringify(x));if(!y.past||!y.past.length)return y;const P=y.past;y.past=[];let left=CLOUD_MAX-bytes(y);
+  for(let i=P.length-1;i>=0;i--){left-=bytes(P[i])+1;if(left<0)break;y.past.unshift(P[i])}return y}
+// Take in what another device saved. A newer copy is never overwritten: every save reads and merges first (GDB.merges: the phone apps' own set() already does).
+function takeIn(r){if(!r||!r.state)return;const m=merge(S,normalize(JSON.parse(JSON.stringify(r.state))));if(sig(m)===sig(S))return;S=m;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!cur)route();else header()}
+const within=p=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),15000))]);
+let tries=0;const later=ms=>{clearTimeout(stimer);stimer=setTimeout(push,ms)};   // one timer, so failed saves can't pile up
+async function push(){if(!db||writing||!dirty)return;writing=true;dirty=false;clearTimeout(stimer);
+  try{if(!db.merges){const s=await within(db.doc(DOC).get());takeIn(s.exists?s.data():null)}
+    await within(db.doc(DOC).set({state:db.merges?JSON.parse(JSON.stringify(S)):forCloud(S),updated:S.updated}));tries=0;syncMsg(`Saved to your account at ${hhmm(Date.now())}.`)}
+  catch(e){dirty=true;tries++;syncMsg(`Not saved to your account yet (${e&&e.code||'error'}); retrying. Your progress is kept on this device meanwhile.`)}
+  writing=false;if(dirty)later(tries?Math.min(3e5,5000*2**(tries-1)):300)}
+async function pull(){if(!db||db.merges||writing||dirty)return;try{const s=await within(db.doc(DOC).get());if(!dirty)takeIn(s.exists?s.data():null)}catch(e){}}
+addEventListener('online',()=>{if(dirty){tries=0;push()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 // merge two progress states so neither device's work is ever dropped
 // a reset stamps S.reset; merging drops anything either side did before the newest reset
 function sinceReset(x,R){if(!x||(x.reset||0)>=R)return x;const y=JSON.parse(JSON.stringify(x));y.reset=R;
   for(const id of Object.keys(y.t||{}))if(Math.max(y.t[id].last||0,y.t[id].demoted||0,y.t[id].failAt||0,y.t[id].evAt||0)<R)delete y.t[id];
   for(const f of ['log','miss','flags','past','talk'])y[f]=(y[f]||[]).filter(l=>l.t>=R);
-  y.xp=y.log.reduce((s,l)=>s+(l.xp||0),0);y.dx=Object.fromEntries(Object.entries(y.dx||{}).filter(([k])=>dayT(k)>R));y.diag=y.log.some(l=>l.k==='diag')?y.diag:0;y.remed=(y.remed||[]).filter(id=>y.t[id]);y.recent=[];y.sinceQuiz=0;if(y.pl&&(y.pl.t0||0)<R)y.pl=null;
+  {const did=new Set(y.log.map(l=>l.id));for(const id of Object.keys(y.t||{}))if(y.t[id].st==='learned'&&!did.has(id))delete y.t[id]}   // only refreshed by a newer lesson's credit: not learned since the reset
+  y.xp=y.log.reduce((s,l)=>s+(l.xp||0),0);y.dx=Object.fromEntries(Object.entries(y.dx||{}).filter(([k])=>dayT(k)>R));y.diag=y.log.some(l=>l.k==='diag')?y.diag:0;y.remed=(y.remed||[]).filter(id=>y.t[id]);y.recent=[];y.sinceQuiz=0;y.read=null;y.grav=Object.fromEntries(Object.entries(y.grav||{}).filter(([,g])=>g.at>=R));if(y.pl&&(y.pl.t0||0)<R)y.pl=null;
   if(y.updated<R)y.updated=0;return y}
 function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);b=sinceReset(b,R);if(a)a=deflateXP(JSON.parse(JSON.stringify(a)));if(b)b=deflateXP(JSON.parse(JSON.stringify(b)));
   if(!a||!a.updated)return normalize(b);if(!b||!b.updated)return normalize(a);
   const [nw,ol]=(a.updated>=b.updated)?[a,b]:[b,a],o=normalize(JSON.parse(JSON.stringify(nw)));
   for(const [id,x] of Object.entries(ol.t||{})){if(!TOP[id])continue;const y=o.t[id];
     const rank=z=>z?(z.st==='learned'?2:z.st==='failed'?1:0):-1;
-    const dem=(z,w)=>!!(z&&z.demoted&&z.demoted>=(w?.last||0));
+    const dem=(z,w)=>!!(z&&z.demoted&&z.demoted!==w?.demoted&&z.demoted>=(w?.last||0));   // the same un-mastering on both sides decides nothing
     if(!y||dem(x,y)||(!dem(y,x)&&(rank(x)>rank(y)||(rank(x)===rank(y)&&((x.last||0)>(y.last||0)||((x.last||0)===(y.last||0)&&(x.evAt||0)>(y.evAt||0)))))))o.t[id]=JSON.parse(JSON.stringify(x))}
   const seen=new Set,lg=[];for(const l of [...(a.log||[]),...(b.log||[])]){const k=l.t+'|'+l.k+'|'+l.id;if(!seen.has(k)){seen.add(k);lg.push(l)}}
   lg.sort((x,y)=>x.t-y.t);o.log=lg;
@@ -228,13 +259,15 @@ function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);
   o.log=lg.slice(-500);
   for(const [f,cap] of [['miss',40],['flags',60]]){const sn=new Map,u=[];for(const l of [...(a[f]||[]),...(b[f]||[])]){const k=l.t+'|'+l.id;if(!sn.has(k)){sn.set(k,u.length);u.push(l)}else if((l.uat||0)>(u[sn.get(k)].uat||0))u[sn.get(k)]=l}u.sort((x,y)=>x.t-y.t);o[f]=u.slice(-cap)}
   {const A=a.pl,Z=b.pl;if(A&&Z){const [x,y]=(A.t0||0)>=(Z.t0||0)?[A,Z]:[Z,A];o.pl=JSON.parse(JSON.stringify(x));if((x.t0||0)===(y.t0||0)){const sn=new Set,u=[];for(const r of [...x.a,...y.a])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}o.pl.a=u.sort((m,n)=>m.t-n.t);o.pl.done=Math.max(x.done||0,y.done||0);o.pl.n=Math.max(x.n||0,y.n||0)}}else o.pl=A||Z||null}
-  const lsum=o.log.reduce((s,l)=>s+(l.xp||0),0);o.xp=o.log.length<500?lsum:Math.max(a.xp||0,b.xp||0,lsum);o.xpv=2;  // a full history is the truth; only a trimmed (500+) one falls back to the larger total
+  const lsum=o.log.reduce((s,l)=>s+(l.xp||0),0);const plus=(x,y)=>{const t0=x.log?.[0]?.t||0,h=new Set((x.log||[]).map(l=>l.t+'|'+l.k+'|'+l.id));return (x.xp||0)+(y.log||[]).reduce((s,l)=>s+(l.t>=t0&&!h.has(l.t+'|'+l.k+'|'+l.id)?l.xp||0:0),0)};   // a side's total plus what only the other side did since
+  o.xp=o.log.length<500?lsum:Math.max(plus(a,b),plus(b,a),lsum);o.xpv=2;  // a full history is the truth; only a trimmed (500+) one builds on the two totals
   {const sn=new Set,u=[];for(const r of [...(a.past||[]),...(b.past||[])])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}u.sort((x,y)=>x.t-y.t);o.past=u.slice(-PAST_CAP)}  // past tasks: union by time, both devices
   {const sn=new Set,u=[];for(const r of [...(a.talk||[]),...(b.talk||[])])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}u.sort((x,y)=>x.t-y.t);o.talk=u.slice(-60)}
-  o.diag=Math.max(a.diag||0,b.diag||0);o.remed=[...new Set([...(a.remed||[]),...(b.remed||[])])];
+  o.diag=Math.max(a.diag||0,b.diag||0);o.remed=[...new Set([...(a.remed||[]),...(b.remed||[])])].filter(id=>{const q=Math.max(a.t?.[id]?.rq||0,b.t?.[id]?.rq||0);if(!q)return (nw.remed||[]).includes(id);if(o.t[id])o.t[id].rq=q;return !lg.some(l=>l.k==='review'&&l.id===id&&l.t>=q)});   // done on either side since it was queued: gone
   if(typeof rdMerge==='function'&&(a.read||b.read))o.read=rdMerge(a.read,b.read);  // reading-speed trainer (read/store.js): per-item, per-device merge
+  {o.grav={...(a.grav||{})};for(const [id,g] of Object.entries(b.grav||{}))if(!o.grav[id]||g.at>o.grav[id].at)o.grav[id]=g}
   o.reset=R;o.updated=Math.max(a.updated,b.updated);return o}
-const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),x.read?.at||0,Object.entries(x.dx||{}).sort((p,q)=>p[0]<q[0]?-1:1),x.dxv||0]);
+const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),(x.remed||[]).slice().sort(),Object.entries(x.grav||{}).map(([k,g])=>k+g.at+(g.on?1:0)).sort(),x.read?.at||0,Object.entries(x.dx||{}).sort((p,q)=>p[0]<q[0]?-1:1),x.dxv||0]);
 addEventListener('pagehide',()=>{if(dirty){clearTimeout(stimer);push()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty){clearTimeout(stimer);push()}});
 try{const l=localStorage.getItem(KEY);if(l)S=normalize(JSON.parse(l))}catch(e){}
@@ -279,8 +312,9 @@ function taskList(){const t=Date.now();NT=nextTask();if(NT.type==='quiz')return 
   const lastS=S.recent[S.recent.length-1],ni=id=>TOP[id].s===lastS?1:0;
   const les=T.filter(x=>offer(x.id)).map(x=>({type:'lesson',id:x.id,at:openedAt(x.id),o:DEPTH[x.id],cu:catchUp(x.id)}))
     .sort((a,b)=>a.cu-b.cu||a.at-b.at||ni(a.id)-ni(b.id)||CORE[b.id]-CORE[a.id]||a.o-b.o);
+  if(!SECT)les.splice(0,les.length,...gravSort(les));
   if(SECT&&les.length){const sx=l=>SECT[TOP[l.id].s],near=[...new Set(les.filter(l=>!TOP[l.id].rec).map(sx))].sort((a,b)=>a-b).slice(0,2),sheet=les.filter(l=>TOP[l.id].rec).sort((a,b)=>sx(b)-sx(a)).slice(0,1);
-    const keep=[...les.filter(l=>!TOP[l.id].rec&&near.includes(sx(l))),...sheet].sort((a,b)=>LATER.has(a.id)-LATER.has(b.id)||sx(a)-sx(b)||T.indexOf(TOP[a.id])-T.indexOf(TOP[b.id]));les.splice(0,les.length,...keep)}
+    const keep=[...les.filter(l=>!TOP[l.id].rec&&near.includes(sx(l))),...sheet].sort((a,b)=>LATER.has(a.id)-LATER.has(b.id)||sx(a)-sx(b)||T.indexOf(TOP[a.id])-T.indexOf(TOP[b.id])),far=les.filter(l=>GRAV.has(l.id)&&!keep.includes(l)),all=gravSort([...keep,...far]);les.splice(0,les.length,...all.filter(l=>!LATER.has(l.id)),...all.filter(l=>LATER.has(l.id)))}
   let rev=T.filter(x=>isDue(x.id,t)).map(x=>({type:'review',id:x.id,at:dueAt(x.id)})).sort((a,b)=>a.at-b.at);
   // compression: greedily keep the review that knocks out the most other due reviews; anything it knocks out isn't listed
   {const left=new Set(rev.map(r=>r.id)),keep=new Set();while(left.size){let b=null,bn=-1;for(const r of rev)if(left.has(r.id)){const n=knocks(r.id,RAW_PASS,t).filter(e=>left.has(e)).length;if(n>bn){b=r.id;bn=n}}
@@ -305,7 +339,7 @@ const lessonXP=id=>doneXP(id)+XP.lessonPart*TOP[id].kp.length;
 const xpEst=l=>l.type==='lesson'?lessonXP(l.id):l.type==='review'?XP.review:XP.quizQ*QUIZ_N;
 function taskCard(l){const tp=l.id?TOP[l.id]:null,lab={review:'Review',lesson:'Lesson',quiz:'Quiz'}[l.type],fail=tp&&S.t[l.id]?.st==='failed';
   const bar=''; // v2.9: no memory bar on review cards (it read as a half-done review)
-  return `<button class="task" data-a="task" data-t="${l.type}" data-id="${l.id||''}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${l.type==='quiz'?'◷':'🔓'}</span>${lab}</span><span class="tx">${xpEst(l)} XP</span></span>${tp?`<span class="tsub">${SECT?`Section ${STR[tp.s]}${l.type==='lesson'?` · ${secCount(tp.s)}`:''}`:STR[tp.s]}</span><span class="tname">${tp.n}</span>`:'<span class="tname">Timed mixed quiz on everything you\'ve learned</span>'}${bar?`<span class="prow">${bar}</span>`:''}${l.type==='lesson'&&tp.rec?'<span class="note">Recommended</span>':''}${l.type==='lesson'&&LATER.has(l.id)?'<span class="note">Better tomorrow: it builds on today\'s lessons</span>':''}${fail?'<span class="note">Paused earlier; second attempts usually pass.</span>':''}${l.remed===1&&(S.talk||[]).slice(-3).some(r=>(r.rev||[]).includes(l.id))?'<span class="note">You slipped on this in Talk.</span>':l.remed===1?'<span class="note">Remedial: a key prerequisite of something you got stuck on.</span>':l.remed===2?'<span class="note">Warm-up: your next lesson builds on this, and it\'s due.</span>':''}${l.type==='lesson'&&S.t[l.id]?.ev>0?`<span class="note">${Math.round(S.t[l.id].ev*100)}% already shown in placement or the mock test</span>`:''}</button>`}
+  return `<button class="task" data-a="task" data-t="${l.type}" data-id="${l.id||''}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">${l.type==='quiz'?'◷':'🔓'}</span>${lab}</span><span class="tx">${xpEst(l)} XP</span></span>${tp?`<span class="tsub">${SECT?`Section ${STR[tp.s]}${l.type==='lesson'?` · ${secCount(tp.s)}`:''}`:STR[tp.s]}</span><span class="tname">${tp.n}</span>`:'<span class="tname">Timed mixed quiz on everything you\'ve learned</span>'}${bar?`<span class="prow">${bar}</span>`:''}${l.type==='lesson'&&GRAV.has(l.id)?`<span class="note grv">◎ ${gravOn().filter(g=>wayTo(g).has(l.id)).map(g=>g===l.id?'Your priority':`Towards ${TOP[g].n}`).join(' · ')}</span>`:''}${l.type==='lesson'&&tp.rec?'<span class="note">Recommended</span>':''}${l.type==='lesson'&&LATER.has(l.id)?'<span class="note">Better tomorrow: it builds on today\'s lessons</span>':''}${fail?'<span class="note">Paused earlier; second attempts usually pass.</span>':''}${l.remed===1&&(S.talk||[]).slice(-3).some(r=>(r.rev||[]).includes(l.id))?'<span class="note">You slipped on this in Talk.</span>':l.remed===1?'<span class="note">Remedial: a key prerequisite of something you got stuck on.</span>':l.remed===2?'<span class="note">Warm-up: your next lesson builds on this, and it\'s due.</span>':''}${l.type==='lesson'&&S.t[l.id]?.ev>0?`<span class="note">${Math.round(S.t[l.id].ev*100)}% already shown in placement or the mock test</span>`:''}</button>`}
 function histHTML(){const items=[],pend={};for(const l of S.log){if(l.k==='q'){pend[l.id]=(pend[l.id]||0)+(l.xp||0);continue}
     if(l.k==='diag'){const p=items[items.length-1];if(p&&p.k==='diag'&&dk(p.t)===dk(l.t)){p.n++;p.xp+=l.xp||0;p.t=l.t;continue}items.push({t:l.t,k:'diag',n:1,xp:l.xp||0});continue}
     let xp=l.xp||0;if(l.id&&pend[l.id]){xp+=pend[l.id];pend[l.id]=0}items.push({t:l.t,k:l.k,id:l.id,ok:l.ok,xp})}
@@ -324,7 +358,7 @@ function renderNext(){if(!cur&&autoWords())save();header();const run=!!cur;$('#v
   const L=taskList();
   if(NT&&NT.type==='wait')h+=`<p class="note">Take a short break from "${TOP[NT.id].n}" before retrying it: a pause lets the first attempt settle.</p>`;
   h+=L.length?L.map(taskCard).join(''):`<div class="next"><span class="kind">All caught up</span><h2>Nothing is due right now</h2><p class="why">Every skill you've learned is still fresh. Practice in the Practice hub below, or come back later.</p></div>`;
-  const n=nLearned();h+=`<h3 class="sec">Optional</h3>`+''+mkCard()+(DRL.length?`<button class="task" data-a="phub"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">∞</span>Practice hub</span><span class="tx">${PSEC?PSEC.length+' areas':DRL.length+' drills'}</span></span><span class="tname">${MOD.phubDesc||'Free practice drills. Nothing is recorded.'}</span></button>`:'')+(PLF?(S.diag||S.pl?.done?`${S.pl?.done?'<button class="task" data-a="plres"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>Placement results</span></span></button>':''}${!S.pl||S.pl.done?'<button class="task" data-a="place"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>'+(S.pl?'Retake the placement test':'Placement test')+'</span></span><span class="tname">Skills already mastered are left out.</span></button>':''}`:''):!MOD.noDiag&&S.diag&&T.some(x=>!learned(x.id))?`<button class="task" data-a="diag"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>Placement check</span><span class="tx">1 XP per skill</span></span><span class="tname">Skip lessons for skills you already know. Skills you've mastered are left out.</span></button>`:'')+ext('optional');
+  const n=nLearned();h+=`<h3 class="sec">Optional</h3>`+''+mkCard()+(DRL.length?`<button class="task" data-a="phub"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">∞</span>Practice hub</span><span class="tx">${PSEC?PSEC.length+' areas':DRL.length+' drills'}</span></span><span class="tname">${MOD.phubDesc||'Free practice drills. Nothing is recorded.'}</span></button>`:'')+(PLF?(S.diag||S.pl?.done?`${S.pl?.done?'<button class="task" data-a="plres"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>Placement results</span></span></button>':''}${!S.pl||S.pl.done?'<button class="task" data-a="place"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>'+(S.pl?'Retake the placement test':'Placement test')+'</span></span><span class="tname">Skills already mastered are left out.</span></button>':''}`:''):!MOD.noDiag&&(S.diag||n)&&T.some(x=>!learned(x.id))?`<button class="task" data-a="diag"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">◷</span>Placement check</span><span class="tx">1 XP per skill</span></span><span class="tname">Skip lessons for skills you already know. Skills you've mastered are left out.</span></button>`:'')+ext('optional');
   $('#next').innerHTML=h;$('#hist').innerHTML=histHTML()}
 // ---------- Course page ----------
 function renderCourse(){const keys=Object.keys(STR);let firstOpen=keys.findIndex(k=>T.some(t=>t.s===k&&!learned(t.id)));
@@ -340,6 +374,7 @@ function qBlock(q,i){let h=`<div class="q">${q.q}</div>`;const pr=q.kind==='mult
   else if(q.kind==='multi')h+=`<div class="parts">${q.parts.map((p,j)=>`<label>${p.label} <input type="text" id="in${j}" autocomplete="off" autocapitalize="off" spellcheck="false">${pr[j]&&!one?` <span class="note">${pr[j]}</span>`:''}</label>`).join('')}</div>${one?`<p class="note">numbers only · ${one}</p>`:''}`;
   else h+=`<input type="text" id="in0" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your answer" placeholder="${q.ph??(q.kind==='bin'?'binary':q.kind==='hex'?'hex':q.kind==='txt'?'answer':'number')}">${pq?` <span class="note">numbers only · ${pq}</span>`:''}`;
   return h}
+const blankMulti=(q,v)=>q.kind==='multi'&&!v.some(x=>String(x).trim());
 function readAns(q){if(q.kind==='mcq'){if(q.vo)return q.vo.ok?String(q.ans):'-1';const b=document.querySelector('.opt[aria-pressed=true]');return b?b.dataset.j:''}if(q.kind==='multi')return q.parts.map((_,j)=>$('#in'+j).value);return $('#in0').value}
 const stepsHTML=s=>`<ol>${s.map(x=>`<li>${x}</li>`).join('')}</ol>`;
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -348,7 +383,7 @@ const yours=(q,raw)=>{if(raw==null)return null;if(q.kind==='mcq')return q.vo&&St
 const yoursH=(q,raw)=>{const y=yours(q,raw);if(y===''||y==null)return '(blank)';if(q.kind==='mcq')return String(raw)==='-1'?esc(y):y;if(Array.isArray(raw))return raw.map((v,i)=>q.parts[i].label+' '+esc(v||'—')).join('   ');return esc(y)};
 // ---------- miss log, flags, Claude Code hand-off ----------
 const plain=h=>{const d=document.createElement('div');d.innerHTML=String(h??'').replace(/<sup>(.*?)<\/sup>/g,'^$1').replace(/<sub>(.*?)<\/sub>/g,'_$1').replace(/<br\s*\/?>|<\/(p|li|div|tr)>/g,' ');return d.textContent.replace(/\s+/g,' ').trim()};
-const qRec=(ctx,id,q,raw)=>({t:Date.now(),ctx,id,topic:TOP[id]?.n,q:plain(q.q)+(q.kind==='mcq'?' Options: '+q.ch.map((c,j)=>`(${j+1}) ${plain(c)}`).join(' '):''),a:plain(yours(q,raw)??''),ans:plain(q.show),steps:(q.steps||[]).map(plain)});
+const qRec=(ctx,id,q,raw)=>({t:Date.now(),ctx,id,topic:TOP[id]?.n,q:plain(q.q)+(q.kind==='mcq'?' Options: '+q.ch.map((c,j)=>`(${j+1}) ${plain(c)}`).join(' '):''),a:q.kind==='mcq'?plain(yours(q,raw)??''):Array.isArray(raw)?raw.map((v,i)=>plain(q.parts[i].label)+' '+(v||'—')).join('   '):String(raw??''),ans:plain(q.show),steps:(q.steps||[]).map(plain)});
 function noteMiss(ctx,id,q,raw){if(!id||!q)return;S.miss=S.miss||[];S.miss.push(qRec(ctx,id,q,raw));if(S.miss.length>40)S.miss.splice(0,S.miss.length-40)}
 const FBQ=[];
 const fbTools=(q,raw,id,ok)=>{if(!id)return '';const i=FBQ.push({q,raw,id})-1;return `<div class="row fbx">${ok||MOD.talk===false?'':`<button class="btn ghost" data-a="talk" data-fi="${i}">Talk it through in Claude Code</button>`}<button class="btn ghost" data-a="flag" data-fi="${i}">Answer looks wrong?</button></div>`};
@@ -441,7 +476,11 @@ function interactive(el,o){let si=0,play=false;
 // without them; in a review they stay shut until the question is answered.
 document.addEventListener('toggle',e=>{const c=cur,d=e.target;if(!d.open||!c||!d.classList?.contains('pst')||!d.closest('#run'))return;if(c.type==='lesson'&&c.ph==='q')c.aidq=c.qn},true);
 const pstOpen=()=>[...document.querySelectorAll('#run .pst')].map((d,i)=>d.open?i:-1).filter(i=>i>=0);
-function render(){const _o=cur&&cur.fb?pstOpen():[];render1();if(_o.length){const d=document.querySelectorAll('#run .pst');_o.forEach(i=>{if(d[i])d[i].open=true})}}
+const curQ=c=>!c||c.fb?null:c.type==='review'?c.qs[c.i]:c.type==='quiz'?c.items[c.i]?.q:c.type==='lesson'&&c.ph!=='q'?null:c.q||null;
+let drawnQ=null,lastQ=null;   // the question on screen: redrawing it (an example opened, another tab) keeps what is typed or picked
+function render(){const _o=cur&&cur.fb?pstOpen():[],q0=curQ(cur),keep=q0&&q0===drawnQ?[...document.querySelectorAll('#run input[id^=in]')].map(e=>[e.id,e.value]):[],pk=q0&&q0===drawnQ?document.querySelector('#run .opt[aria-pressed=true]')?.dataset.j:null;
+  if(!cur||q0&&q0!==lastQ)ext('leave');if(q0)lastQ=q0;   // on to something new: a clip still playing stops
+  render1();drawnQ=curQ(cur);for(const [k,v] of keep){const e=document.getElementById(k);if(e)e.value=v}if(pk!=null)document.querySelector(`#run .opt[data-j="${pk}"]`)?.setAttribute('aria-pressed','true');if(_o.length){const d=document.querySelectorAll('#run .pst');_o.forEach(i=>{if(d[i])d[i].open=true})}}
 function render1(){renderNext();const r=$('#run');if(!cur){r.innerHTML='';return}
   const c=cur;
   if(c.type==='lesson'){const t=TOP[c.id],k=t.kp[c.k];
@@ -458,7 +497,7 @@ function render1(){renderNext();const r=$('#run');if(!cur){r.innerHTML='';return
   else if(c.type==='diag'){const id=c.order[c.i];
     r.innerHTML=`<div class="card"><div class="top"><span>Placement check · ${STR[TOP[id].s]} · ${TOP[id].n}</span><span>${c.placed} placed · <button class="btn ghost" data-a="dstop" style="min-height:36px;padding:4px 10px">Finish here</button></span></div>${c.note||''}${qBlock(c.q)}${c.fb||''}<div class="row">${c.fb?(c.pend?'<button class="btn go" data-a="dmore">Next question</button>':'<button class="btn go" data-a="dnext">Next</button>'):'<button class="btn go" data-a="dcheck">Check</button><button class="btn ghost" data-a="dknow">I don\'t know</button>'}</div></div>`}
   else if(c.type==='preview'){const t=TOP[c.id];
-    r.innerHTML=`<div class="card"><div class="top"><span>Preview · ${t.n}</span><button class="btn ghost" data-a="quit">Close</button></div>${t.kp.map((k,i)=>`<h3>Part ${i+1}: ${k.n}</h3><div class="teach">${k.t}</div>${k.noEx?'':exHTML(c.exs[i],k.v)}`).join('')}${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Nothing in a preview is recorded. ${frontier(c.id)?'This skill is ready to learn.':learned(c.id)?'You have mastered this.':'Its prerequisites come first: '+t.pre.map(p=>TOP[p].n).join(', ')+'.'}</p>${SECT&&open1(c.id)?`<div class="row"><button class="btn go" data-a="task" data-t="lesson" data-id="${c.id}">Start lesson</button></div>`:''}</div>`}
+    r.innerHTML=`<div class="card"><div class="top"><span>Preview · ${t.n}</span><button class="btn ghost" data-a="quit">Close</button></div>${t.kp.map((k,i)=>`<h3>Part ${i+1}: ${k.n}</h3><div class="teach">${k.t}</div>${k.noEx?'':exHTML(c.exs[i],k.v)}`).join('')}${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Nothing in a preview is recorded. ${frontier(c.id)?'This skill is ready to learn.':learned(c.id)?'You have mastered this.':'Its prerequisites come first: '+t.pre.map(p=>TOP[p].n).join(', ')+'.'}</p>${SECT&&open1(c.id)&&!quizDue()?`<div class="row"><button class="btn go" data-a="task" data-t="lesson" data-id="${c.id}">Start lesson</button></div>`:''}</div>`}
   else if(c.type==='phub'){r.innerHTML=phubHTML(c);return}
   else if(c.type==='drill'){r.innerHTML=drillHTML();if(!c.fb&&!c.done)setTimeout(()=>{const e=$('#in0')||document.querySelector('#run .opt');if(e)e.focus({preventScroll:true})},0);return}
   else if(c.type==='past'){r.innerHTML=pastHTML(c.rec,c.xp)}
@@ -528,7 +567,7 @@ function reviewQ(c,i){const t=TOP[c.id],fam=x=>{const b=baseId(x);return typeof 
   if(i===c.need-1&&t.kp.length===1&&hasProd(id)){const sb=T.filter(x=>x.id!==id&&fam(x.id)===base&&learned(x.id)&&canProd(x.id));if(sb.length){id=pick(sb).id;kk=Math.floor(Math.random()*TOP[id].kp.length);g=TOP[id].kp[kk].g}}
   const q=itemQ(c,id,kk,i!==1)||(i===1?freshQ(g,c):prodQ(g,c,id));if(id!==c.id)q.sib=id;return q}
 // an extra review question brings back one that was missed, at least one question later, before drawing a new one
-function againQ(c){const k=c.res.findIndex((ok,j)=>!ok&&j<c.i-1&&!c.qs[j].back);if(k<0)return null;const q=c.qs[k];q.back=1;const n={...q,back:1};delete n._near;if(n._cue){delete n._cue;n.q=n.q.replaceAll('<span class="cl">','<span class="cl" hidden>')}if(n.kind==='mcq'){const right=n.ch[n.ans];n.ch=shuf(n.ch.slice());n.ans=n.ch.indexOf(right)}return qShown(c,n)}
+function againQ(c){const k=c.res.findIndex((ok,j)=>!ok&&j<c.i-1&&!c.qs[j].back);if(k<0)return null;const q=c.qs[k];q.back=1;const n={...q,back:1};for(const k of ['_near','vo','_vx','_vxn','_vxoff'])delete n[k];if(n._cue){delete n._cue;n.q=n.q.replaceAll('<span class="cl">','<span class="cl" hidden>')}if(n.kind==='mcq'){const right=n.ch[n.ans];n.ch=shuf(n.ch.slice());n.ans=n.ch.indexOf(right)}return qShown(c,n)}
 // how clean a lesson was: 1 with no mistakes, down to .5 at 80% right or less. Accuracy says more about pace than pass or fail does
 // right only on a second try, after a hint (first letter, or "check"): still right, but never a perfect answer
 const hinted=q=>!!(q&&(q._cue||q._near));
@@ -556,7 +595,7 @@ const wordMenu=k=>`<button class="btn ghost xq" data-a="wlist" aria-expanded="fa
 // KNOW_NEED (written 1, multiple choice .5, as in placement). One miss and the lesson starts as usual, at no cost; the button is back the next day. Not for word lists (they check first anyway), item-by-item parts, or a lesson that failed or faded.
 const KNOW_NEED=2,canKnow=c=>{const t=TOP[c.id],s=S.t[c.id]||{};return c.k===0&&!c.kn&&!t.vocab&&!t.kp.some(kpItems)&&s.st!=='failed'&&!s.demoted&&!isToday(s.knAt)};
 const knowQ=c=>{const n=TOP[c.id].kp.length;return prodQ(TOP[c.id].kp[n-1-c.kn.i%n].g,c,c.id)};
-function knowMark(c,ok){if(ok){c.kn.p+=c.q.kind==='mcq'?.5:1;if(c.q.kind==='mcq')c.kn.mc=1}else{c.kn.x=1;st(c.id).knAt=Date.now()}c.kn.i++}
+function knowMark(c,ok){if(ok){const half=c.q.kind==='mcq'||hinted(c.q);c.kn.p+=half?.5:1;if(half)c.kn.mc=1}else{c.kn.x=1;st(c.id).knAt=Date.now()}c.kn.i++}
 function knowNext(c){const t=TOP[c.id];c.fb='';c.tl=Date.now();
   if(c.kn.x){c.kn=null;c.ph='teach';render();return}
   if(c.kn.i<t.kp.length||c.kn.p<KNOW_NEED){c.ph='q';c.qn++;c.q=knowQ(c);render();return}
@@ -575,7 +614,7 @@ const QUIZ_XP=MOD.quizXP||100,nLearned=()=>T.filter(x=>learned(x.id)).length;
 function xpSinceQuiz(){let x=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];if(l.k==='quiz')break;x+=l.xp||0}return x}
 const quizDue=()=>nLearned()>=5&&xpSinceQuiz()>=QUIZ_XP;
 function finishQuiz(){const c=cur;if(c.done)return;clearInterval(tick);c.raw=c.raw||[];if(c.timeout&&c.i<c.items.length&&c.res[c.i]==null){try{const it=c.items[c.i],v=readAns(it.q);if(String(v).replace(/,/g,'').trim()){c.raw[c.i]=v;c.res[c.i]=grade(it.q,v).ok}}catch(e){}}while(c.res.length<c.items.length)c.res.push(false);c.done=true;
-  c.items.forEach((it,i)=>{if(!c.res[i])noteMiss(c.practice?'practice quiz':'quiz',it.id,it.q,c.raw[i]);if(!learned(it.id))return;if(c.res[i]){rep(it.id,it.q.kind==='mcq'?.5:RAW_PASS,.5);S.t[it.id].cond=0}else if(S.t[it.id].cond)unmaster(S.t[it.id]);else{rep(it.id,-.5,0);if(!S.remed.includes(it.id))S.remed.push(it.id)}});
+  c.items.forEach((it,i)=>{if(!c.res[i])noteMiss(c.practice?'practice quiz':'quiz',it.id,it.q,c.raw[i]);if(!learned(it.id))return;if(c.res[i]){rep(it.id,it.q.kind==='mcq'?.5:RAW_PASS,.5);S.t[it.id].cond=0}else if(S.t[it.id].cond)unmaster(S.t[it.id]);else{rep(it.id,-.5,0);addRemed(it.id)}});
   {const nr=c.res.filter(Boolean).length;addLog(c.practice?'pquiz':'quiz',null,nr,XP.quizQ*nr+(nr===c.items.length?XP.perfect:0)-rushPen(c))}
   {const now=Date.now(),fx=h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'');pastSave({t0:c.t0||now,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:!!c.res[i],at:now,dt:0,q:it.q.q+pastOpts(it.q,c.raw[i]??''),fb:fx(fbHTML(it.q,{ok:!!c.res[i]},c.raw[i]??'',it.id))}))},c.practice?'pquiz':'quiz')}S.sinceQuiz=0;save();render()}
 // ---------- Mock exam (23 Dec 2026) ----------
@@ -611,15 +650,15 @@ function startMock(){const used=mkLog().flatMap(l=>l.w||[]).slice(-Math.floor(MK
   cur={type:'mock',ph:'sit',sd,used,sig:mkSig(items),items,i:0,ans:items.map(()=>''),flag:[],wm:{},t0:Date.now(),end:Date.now()+MOD.mock.min*6e4};mkStore();mkTick();render();window.scrollTo(0,0)}
 function mkTick(){clearInterval(tick);tick=setInterval(mkClock,1000)}
 function mkClock(){const c=cur;if(!c||c.type!=='mock'||c.ph!=='sit'){clearInterval(tick);return}const l=c.end-Date.now();if(l<=0){c.timeout=true;mkHand();return}const e=$('#clock');if(e)e.textContent=mkLeft(l)}
-function mkKeep(){const c=cur;if(!c||c.type!=='mock'||c.ph!=='sit')return;const it=c.items[c.i];try{c.ans[c.i]=it.w!=null?$('#mw').value:readAns(it.q)}catch(e){}mkStore()}
+function mkKeep(){const c=cur;if(!c||c.type!=='mock'||c.ph!=='sit'||c.ask)return;const it=c.items[c.i];try{c.ans[c.i]=it.w!=null?$('#mw').value:readAns(it.q)}catch(e){}mkStore()}
 // handing in: written answers are marked first, then the result
-function mkHand(){mkKeep();const c=cur;c.over=Math.min(Date.now(),c.end);c.ph=c.items.some((x,i)=>x.w!=null&&!mkBlank(c.ans[i]))?'mark':'done';mkStore();if(c.ph==='done')mkFinish();render();window.scrollTo(0,0)}
+function mkHand(){mkKeep();const c=cur;c.ask=0;c.over=Math.min(Date.now(),c.end);c.ph=c.items.some((x,i)=>x.w!=null&&!mkBlank(c.ans[i]))?'mark':'done';mkStore();if(c.ph==='done')mkFinish();render();window.scrollTo(0,0)}
 function mkMark(it,v,wm){if(it.w!=null)return wm?wm.filter(Boolean).length:0;if(mkBlank(v))return 0;const g=grade(it.q,v);if(g.ok)return it.m;return g.parts?Math.floor(it.m*g.parts.filter(Boolean).length/g.parts.length):0}
 function mkFinish(){const c=cur;if(c.saved)return;c.saved=1;c.ph='done';c.got=c.items.map((it,i)=>mkMark(it,c.ans[i],c.wm[i]));
   c.items.forEach((it,i)=>{if(it.w!=null)return;const ok=c.got[i]===it.m,z=S.t[it.id];if(!ok)noteMiss('mock test',it.id,it.q,c.ans[i]);if(!learned(it.id)){if(ok)evidence(it.id,.5);return}
     if(ok){rep(it.id,it.q.kind==='mcq'?.5:RAW_PASS,.5);z.cond=0}
-    else if(mkBlank(c.ans[i])){if(!S.remed.includes(it.id))S.remed.push(it.id)}   // left blank (often out of time): checked with a review, not counted as forgotten
-    else if(z.cond)unmaster(z);else{rep(it.id,-.5,0);if(!S.remed.includes(it.id))S.remed.push(it.id)}});
+    else if(mkBlank(c.ans[i])){addRemed(it.id)}   // left blank (often out of time): checked with a review, not counted as forgotten
+    else if(z.cond)unmaster(z);else{rep(it.id,-.5,0);addRemed(it.id)}});
   const n=c.items.filter((it,i)=>c.got[i]>=it.m*(it.w!=null?.5:1)).length,got=c.got.reduce((a,b)=>a+b,0),tot=c.items.reduce((a,x)=>a+x.m,0);
   c.prev=mkLog().filter(l=>l.pc!=null).map(l=>l.pc);addLog('mock',null,n,XP.mockQ*n);Object.assign(S.log.at(-1),{pc:Math.round(got/tot*100),got,tot,w:c.items.filter(x=>x.w!=null).map(x=>x.w)});
   const fx=h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'');
@@ -656,7 +695,7 @@ function mkClick(a,b){const c=cur;
   if(a==='mto'){if(!c.ask)mkKeep();c.ask=0;c.i=clamp(+b.dataset.i,0,c.items.length-1);mkStore();render();return true}
   if(a==='mflag'){mkKeep();c.flag=c.flag.includes(c.i)?c.flag.filter(x=>x!==c.i):[...c.flag,c.i];mkStore();render();return true}
   if(a==='mask'){mkKeep();c.ask=1;render();return true}
-  if(a==='mhand'){if(!c.ask)mkKeep();c.ask=0;mkHand();return true}
+  if(a==='mhand'){mkHand();return true}
   if(a==='mai'){mkClaude();return true}
   if(a==='mfin'){mkFinish();render();window.scrollTo(0,0);return true}
   return false}
@@ -683,7 +722,7 @@ function plStart(){if(!S.pl||S.pl.done)S.pl={a:[],t0:Date.now(),done:0};cur={typ
 function plAsk(){const c=cur,b=plB(),id=plNext(b,S.pl.a.slice(-3).reverse().map(x=>x.id));if(!id){plEnd();return}
   const k=TOP[id].kp,n=S.pl.a.filter(x=>x.id===id).length;c.id=id;c.k=(k.length-1-n%k.length+k.length)%k.length;c.q=freshQ(k[c.k].g,c);c.t0=Date.now();
   const op=T.filter(t=>!t.noPlace&&!learned(t.id));c.pc=Math.round(100*op.filter(t=>!plOpen(b,t.id)).length/Math.max(1,op.length));lastRaw=null;render();window.scrollTo(0,0)}
-function plAnswer(dk){const c=cur,q=c.q,v=dk?null:readAns(q);if(!dk&&q.kind!=='multi'&&v==='')return;const ok=!dk&&grade(q,v).ok,w=q.kind!=='mcq';
+function plAnswer(dk){const c=cur,q=c.q,v=dk?null:readAns(q);if(!dk&&(v===''||blankMulti(q,v)))return;const ok=!dk&&grade(q,v).ok,w=q.kind!=='mcq';
   S.pl.a.push({t:Date.now(),id:c.id,k:c.k,ok:ok?1:0,...(w?{w:1}:{}),...(dk?{dk:1}:{}),...(ok&&Date.now()-c.t0>(MOD.slowDiag||120)*1e3?{s:1}:{})});if(!ok&&!dk)noteMiss('placement',c.id,q,v);c.n++;save();plAsk()}
 function plEnd(){const b=plB(),own=new Set(S.pl.a.filter(x=>x.ok&&x.w&&!x.s).map(x=>x.id));let n=0;for(const t of T)if(!learned(t.id)&&plPlaced(b,t.id)){placeOut(t.id,!own.has(t.id));n++}
   S.pl.done=Date.now();S.pl.n=n;S.diag=1;save();cur={type:'plres'};render();window.scrollTo(0,0)}
@@ -708,12 +747,12 @@ function phubHTML(c){const note='<p class="note">Free practice. Nothing here cha
 function startDrill(i){const d=DRL[i];cur={type:'drill',d,di:i,i:0,ok:0,streak:0,best:0,miss:[],st:{}};cur.q=d.g(0,cur.st);location.hash='learn';render();window.scrollTo(0,0)}
 function drillHTML(){const c=cur,d=c.d;
   if(c.done){const pct=Math.round(100*c.ok/c.i);return `<div class="card"><div class="top"><span>${d.name}</span><button class="btn ghost" data-a="quit">Close</button></div><h3 style="margin-top:0">${c.ok} / ${c.i} right (${pct}%)</h3>${c.miss.length?`<p>To go over:</p><ul>${c.miss.map(m=>`<li>${m}</li>`).join('')}</ul>`:'<p>No misses. Well done.</p>'}<p class="note">Practice only: nothing here changes your lessons or reviews.</p><div class="row"><button class="btn go" data-a="xagain">Go again</button><button class="btn ghost" data-a="phub" data-k="${d.sec||''}">${PSEC&&d.sec?(PSEC.find(x=>x.k===d.sec)||{}).n||'Practice hub':'Practice hub'}</button></div></div>`}
-  const head=d.n?`question ${c.i+1} of ${d.n} · ${c.ok} right`:`${c.ok} right of ${c.i}${c.streak>1?` · streak ${c.streak}`:''}${c.best>2?` · best ${c.best}`:''}`;
+  const head=d.n?`question ${c.i+(c.fb?0:1)} of ${d.n} · ${c.ok} right`:`${c.ok} right of ${c.i}${c.streak>1?` · streak ${c.streak}`:''}${c.best>2?` · best ${c.best}`:''}`;
   return `<div class="card"><div class="top"><span>${d.name} · ${head}</span><button class="btn ghost" data-a="xstop" style="min-height:36px;padding:4px 10px">${d.n?'Stop':'Finish'}</button></div>${qBlock(c.q)}${c.fb||''}<div class="row">${c.fb?`<button class="btn go" data-a="xnext">${d.n&&c.i>=d.n?'See results':'Next'}</button>`:'<button class="btn go" data-a="xcheck">Check</button>'}</div></div>`}
 function drillAct(a){const c=cur;if(!c||c.type!=='drill')return;
   if(a==='xagain'){startDrill(c.di);return}
   if(a==='xstop'){if(c.i){c.done=true;render()}else{cur={type:'phub',sec:c.d.sec};render()}return}
-  if(a==='xcheck'){if(c.fb)return;const v=readAns(c.q);if(c.q.kind!=='multi'&&v==='')return;const ok=grade(c.q,v).ok;c.i++;
+  if(a==='xcheck'){if(c.fb)return;const v=readAns(c.q);if(v===''||blankMulti(c.q,v))return;const ok=grade(c.q,v).ok;c.i++;
     if(ok){c.ok++;c.streak++;c.best=Math.max(c.best,c.streak)}else{c.streak=0;c.miss.push(`${c.q.q.replace(/<br>.*$/,'')} → <span class="m">${c.q.show}</span>`)}
     c.fb=ok?`<div class="fb ok" role="status"><h4>Right</h4>${ext('fb',c.q)}${c.q.steps?.length?stepsHTML(c.q.steps):''}</div>`:(()=>{const y=yours(c.q,v);return `<div class="fb no" role="status"><h4>Not quite</h4>${y!=null?`<div>Your answer: <span class="m">${yoursH(c.q,v)}</span></div>`:''}<div>Answer: <span class="m">${c.q.show}</span></div>${ext('fb',c.q)}${c.q.why&&y&&c.q.why[y]?`<p class="why">${c.q.why[y]}</p>`:''}${stepsHTML(c.q.steps||[])}</div>`})();
     lastRaw=v;render();const rv=v;if($('#in0')){$('#in0').value=rv;$('#in0').readOnly=true}else{const o=document.querySelector(`.opt[data-j="${rv}"]`);if(o)o.setAttribute('aria-pressed','true');document.querySelectorAll('.opt').forEach(x=>x.disabled=true)}const n=document.querySelector('[data-a=xnext]');if(n)n.focus({preventScroll:true});return}
@@ -724,7 +763,7 @@ function diagEnd(){S.diag=1;save();const n=cur.placed;cur={type:'msg',h:`Placeme
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=cur;
   if(a==='past'){const r=pastAll().find(x=>x.t===+b.dataset.pt);if(r&&(TOP[r.id]||!r.id)){cur={type:'past',rec:r,xp:+b.dataset.px||0,y:window.scrollY};render();window.scrollTo(0,0)}return}
-  if(a==='opt'){document.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-pressed',o===b?'true':'false'));return}
+  if(a==='opt'){document.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-pressed',o===b?'true':'false'));mkKeep();return}
   if(a==='start'){startTask();return}if(a==='quiz'){startQuiz();return}if(a==='mock'){openMock();return}if(mkClick(a,b))return;if(a==='drill'){startDrill(+b.dataset.d);return}if(a==='phub'||a==='psec'){cur={type:'phub',sec:b.dataset.k||undefined};location.hash='learn';render();window.scrollTo(0,0);return}if(a==='xcheck'||a==='xnext'||a==='xagain'||a==='xstop'){drillAct(a);return}
   if(a==='task'){const t=b.dataset.t,id=b.dataset.id;if(t==='review')startReview(id);else if(t==='lesson')startLesson(id);else startQuiz();window.scrollTo(0,0);return}if(a==='diag'){startDiag();return}if(a==='place'){plStart();return}if(a==='plres'){cur={type:'plres'};render();window.scrollTo(0,0);return}if(a==='plfin'){cur={type:'place',n:0};plEnd();return}if(a==='skipdiag'){S.diag=1;save();render();return}
   if(a==='talk'||a==='flag'){const f=FBQ[+b.dataset.fi];if(!f)return;const r=qRec(cur?.type||'',f.id,f.q,f.raw);r.ctx=cur?.type==='mock'?'mock test':cur?.practice?'practice quiz':cur?.type||'';
@@ -733,20 +772,20 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
     if(ex){ex.undone=!ex.undone;ex.uat=Date.now()}else{r.uat=Date.now();S.flags.push(r);if(S.flags.length>60)S.flags.splice(0,S.flags.length-60);b.dataset.ft=r.t}
     const on=!(ex&&ex.undone);save();b.textContent=on?'Flagged for Claude to check · click to undo':'Flag removed · answer looks wrong?';return}
   if(a==='unflag'){const x=(S.flags||[]).find(x=>String(x.t)===b.dataset.ft);if(x){x.undone=true;x.uat=Date.now();save();renderCourse()}return}
-  if(a==='quit'||a==='done'){const back=cur&&cur.type==='past'?cur.y:0;cur=null;render();window.scrollTo(0,back||0);return}
+  if(a==='quit'||a==='done'){const back=cur&&cur.type==='past'?cur.y:0;cur=cur?.type==='preview'&&cur.back||null;render();window.scrollTo(0,back||0);return}
   if(a==='seg'){const el=b.dataset.i==='act'?document.querySelector('#run .stp.now'):document.querySelectorAll('#run .stp')[+b.dataset.i];if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(a==='try'){const t=TOP[c.id];c.tl=Date.now();c.hist.push(`<section class="stp" id="ex${c.k}"><details class="pst"><summary>${t.kp.length>1?`Part ${c.k+1}: `:''}${t.kp[c.k].n}</summary>${teachIn(t,c.k,c.ex)}</details></section>`);c.segs.push('t');c.ph='q';c.qn++;c.q=lessonQ(c);c.fb='';render();return}
   if(a==='know'){if(!canKnow(c))return;c.kn={i:0,p:0};c.ph='q';c.qn++;c.q=knowQ(c);c.fb='';c.tl=Date.now();render();return}
   if(a==='peekex'){const e=$('#ex'+c.k),d=e&&e.querySelector('details');if(d)d.open=true;if(e)e.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(a==='wlist'){const e=$('#wlist');if(!e)return;e.hidden=!e.hidden;b.setAttribute('aria-expanded',String(!e.hidden));if(!e.hidden){c.aid=1;if(c.ph==='q')c.pkq=c.qn}return}
   if(a==='lknow'){if(!c.cold||c.ph!=='q')return;lastRaw='';c.fb=fbHTML(c.q,{ok:false}).replace('<h4>Not quite</h4>','<h4>New word</h4>').replace(/<div>Your answer:.*?<\/span><\/div>/,'');c.ph='fb';pastRec(c,c.k,c.q,false);wordMark(c,TOP[c.id].kp[c.k],false);save();render();return}
-  if(a==='check'){lastRaw=readAns(c.q);const g=grade(c.q,lastRaw);if(c.q.kind!=='multi'&&!g.ok&&readAns(c.q)===''){cueUp(c.q);return}if(!g.ok&&askAgain(c.q,lastRaw))return;prodNote(c,c.q,g.ok);c.fb=fbHTML(c.q,g);c.ph='fb';c.lok=g.ok;if(c.kn){pastRec(c,TOP[c.id].kp.length-1-c.kn.i%TOP[c.id].kp.length,c.q,g.ok);knowMark(c,g.ok);save();render();return}pastRec(c,c.k,c.q,g.ok);if(TOP[c.id].vocab){wordMark(c,TOP[c.id].kp[c.k],g.ok);save();render();return}const aid=g.ok&&c.aidq===c.qn;if(aid)c.fb+='<p class="note">Right. The example was open, so finish this part without it.</p>';if(c.ci!=null&&c.cov)c.cov[c.ci]=g.ok?Math.min(c.cov[c.ci]+1,aid?kpCover(TOP[c.id].kp[c.k])-1:1e9):0;c.run=g.ok?0:(c.run||0)+1;if(!g.ok)rushed(c,c.tl);if(g.ok&&hinted(c.q))c.hnt=(c.hnt||0)+1;if(g.ok){c.streak=aid?0:c.streak+1;c.pxp=(c.pxp||0)+1;addLog('q',c.id,1,partXP(c))}else{c.streak=0;c.wrong++;c.mist++;noteMiss('lesson',c.id,c.q,lastRaw)}save();render();return}
-  if(a==='lnext'){const t=TOP[c.id];c.hist.push(qDone(c.qn,c.q,c.fb));c.segs.push(c.lok?'ok':'no');if(c.kn){knowNext(c);return}const kk=t.kp[c.k];if(c.wrong>=kpLimit(kk)&&c.run>=2){const s=st(c.id);if(s.st!=='learned'){s.st='failed';s.failAt=Date.now()}s.fails[c.k]=(s.fails[c.k]||0)+1;let msg=`${c.wrong} mistakes in part ${c.k+1}, the last two in a row. That's fine. The lesson is paused while you learn something else, and you'll retry it after a break. Most second attempts pass.`;if(s.fails[c.k]>=2){const keys=keyPre(c.id,c.k).filter(learned).sort((a,b)=>memNow(a)-memNow(b)).slice(0,FIX_MAX);keys.forEach(k=>{if(!S.remed.includes(k))S.remed.push(k)});s.fails[c.k]=0;msg=`You've been stuck at the same part twice, so the app has queued reviews of its prerequisites (${keys.map(k=>TOP[k].n).join(', ')||'none learned yet'}). Do those first, then come back to this lesson.`}s.speed=clamp(speedOf(c.id)*.85,.5,2);msg+=rushNote(c);addLog('lessonfail',c.id,0,-rushPen(c));S.log.at(-1).p=c.k;pastSave(c,'lessonfail');save();cur={type:'msg',h:'Lesson paused',p:msg};render();return}
+  if(a==='check'){lastRaw=readAns(c.q);if(blankMulti(c.q,lastRaw))return;const g=grade(c.q,lastRaw);if(c.q.kind!=='multi'&&!g.ok&&readAns(c.q)===''){cueUp(c.q);return}if(!g.ok&&askAgain(c.q,lastRaw))return;prodNote(c,c.q,g.ok);c.fb=fbHTML(c.q,g);c.ph='fb';c.lok=g.ok;if(c.kn){pastRec(c,TOP[c.id].kp.length-1-c.kn.i%TOP[c.id].kp.length,c.q,g.ok);knowMark(c,g.ok);save();render();return}pastRec(c,c.k,c.q,g.ok);if(TOP[c.id].vocab){wordMark(c,TOP[c.id].kp[c.k],g.ok);save();render();return}const aid=g.ok&&c.aidq===c.qn;if(aid)c.fb+='<p class="note">Right. The example was open, so finish this part without it.</p>';if(c.ci!=null&&c.cov)c.cov[c.ci]=g.ok?Math.min(c.cov[c.ci]+1,aid?kpCover(TOP[c.id].kp[c.k])-1:1e9):0;c.run=g.ok?0:(c.run||0)+1;if(!g.ok)rushed(c,c.tl);if(g.ok&&hinted(c.q))c.hnt=(c.hnt||0)+1;if(g.ok){c.streak=aid?0:c.streak+1;c.pxp=(c.pxp||0)+1;addLog('q',c.id,1,partXP(c))}else{c.streak=0;c.wrong++;c.mist++;noteMiss('lesson',c.id,c.q,lastRaw)}save();render();return}
+  if(a==='lnext'){const t=TOP[c.id];c.hist.push(qDone(c.qn,c.q,c.fb));c.segs.push(c.lok?'ok':'no');if(c.kn){knowNext(c);return}const kk=t.kp[c.k];if(c.wrong>=kpLimit(kk)&&c.run>=2){const s=st(c.id);if(s.st!=='learned'){s.st='failed';s.failAt=Date.now()}s.fails[c.k]=(s.fails[c.k]||0)+1;let msg=`${c.wrong} mistakes in part ${c.k+1}, the last two in a row. That's fine. The lesson is paused while you learn something else, and you'll retry it after a break. Most second attempts pass.`;if(s.fails[c.k]>=2){const keys=keyPre(c.id,c.k).filter(learned).sort((a,b)=>memNow(a)-memNow(b)).slice(0,FIX_MAX);keys.forEach(addRemed);s.fails[c.k]=0;msg=`You've been stuck at the same part twice, so the app has queued reviews of its prerequisites (${keys.map(k=>TOP[k].n).join(', ')||'none learned yet'}). Do those first, then come back to this lesson.`}s.speed=clamp(speedOf(c.id)*.85,.5,2);msg+=rushNote(c);addLog('lessonfail',c.id,0,-rushPen(c));S.log.at(-1).p=c.k;pastSave(c,'lessonfail');save();cur={type:'msg',h:'Lesson paused',p:msg};render();return}
     if(kpItems(kk)?covDone(c,kk):(c.pxp||0)>=kpReq(kk)&&c.streak>=2){if(c.k+1<t.kp.length&&!(t.vocab&&kpItems(kk).every((_,i)=>c.pf[i]))){c.k++;c.streak=0;c.wrong=0;c.run=0;c.cov=null;if(!t.vocab)c.li=null;c.pxp=0;if(t.vocab){c.ph='q';c.qn++;c.fb='';c.tl=Date.now();c.q=lessonQ(c)}else{c.ph='teach';c.ex=freshQ(t.kp[c.k].eg||t.kp[c.k].g,c)}render();return}
       const s=st(c.id);s.speed=s.speed||speedOf(c.id);prodDone(c);rep(c.id,1,lessonQual(c.mist+(c.hnt||0),c.segs.filter(x=>x!=='t').length-(c.newW||0)));s.fails={};S.sinceQuiz++;S.recent.push(t.s);S.recent=S.recent.slice(-4);const bonus=c.mist===0&&!c.hnt?XP.perfect:0;addLog('lesson',c.id,1,doneXP(c.id)+bonus-rushPen(c));pastSave(c,'lesson');save();cur={type:'msg',h:`Mastered: ${t.n}`,p:`${c.mist?`${c.mist} mistake${c.mist>1?'s':''} along the way, which is normal.`:c.hnt?`${c.hnt} answer${c.hnt>1?'s':''} needed a second try.`:`${c.newW?`${c.newW} new word${c.newW>1?'s':''} learned. `:''}No mistakes${c.newW?' after that':''}: +${XP.perfect} XP bonus.`}${rushNote(c)} The first review comes due in about ${fmtDur(dueAt(c.id)-Date.now())}, just as you start to forget it.${t.chk?`</p><p><b>Real-world check:</b> ${t.chk} The app can't mark this one. Do it when you feel ready, and redo it every few weeks.`:''}`};render();return}
     c.ph='q';c.qn++;c.q=lessonQ(c);c.fb='';c.tl=Date.now();render();return}
   if(a==='rpeek'){c.peek=true;c.pex=c.qs[c.i].sib?pick(TOP[c.qs[c.i].sib].kp).g():TOP[c.id].kp[c.kps[c.i%c.kps.length]].g();render();return}
-  if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);lastRaw=v;if(q.kind!=='multi'&&v===''){cueUp(q);return}const g=grade(q,v);if(!g.ok&&!c.peek&&askAgain(q,v))return;const ok=g.ok&&!c.peek;prodNote(c,q,ok);itemMark(q,ok);c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g)+(g.ok&&c.peek?'<p class="note">Right, but you peeked, so it counts as a miss.</p>':'');pastRec(c,q.sib?-1:c.kps[c.i%c.kps.length],q,ok);if(ok)addLog('q',c.id,1,!c.early&&openXP(c.id)<c.need?XP.reviewQ:0);else{if(g.ok===false)rushed(c,c.tl)}if(!ok)noteMiss(c.peek&&g.ok?'review (peeked)':'review',c.id,q,v);render();return}
+  if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);if(blankMulti(q,v))return;lastRaw=v;if(q.kind!=='multi'&&v===''){cueUp(q);return}const g=grade(q,v);if(!g.ok&&!c.peek&&askAgain(q,v))return;const ok=g.ok&&!c.peek;prodNote(c,q,ok);itemMark(q,ok);c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g)+(g.ok&&c.peek?'<p class="note">Right, but you peeked, so it counts as a miss.</p>':'');pastRec(c,q.sib?-1:c.kps[c.i%c.kps.length],q,ok);if(ok)addLog('q',c.id,1,!c.early&&openXP(c.id)<c.need?XP.reviewQ:0);else{if(g.ok===false)rushed(c,c.tl)}if(!ok)noteMiss(c.peek&&g.ok?'review (peeked)':'review',q.sib||c.id,q,v);render();return}
   if(a==='rnext'){c.hist.push(qDone(c.i+1,c.qs[c.i],c.fb+(c.peek?exHTML(c.pex):'')));c.segs.push(c.lok?'ok':'no');c.fb='';c.peek=false;c.i++;c.tl=Date.now();const n=c.res.filter(Boolean).length,w=c.res.length-n;
     const N=c.need||REV_NEED,W=c.wl||REV_NEED;if(n<N&&w<W){if(!c.qs[c.i])c.qs.push(againQ(c)||reviewQ(c,c.i));render();return}
     const h=c.res.filter((x,i)=>x&&hinted(c.qs[i])).length,wq=w||(h?1:0),pass=n>=N,run2=c.res.some((x,i)=>x&&c.res[i+1]),strength=!pass?0:wq===0?1:wq===1?.75:run2?.55:.4;
@@ -756,27 +795,29 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
     const lab=wq===0?'Strong pass':wq===1?'Pass':run2?'Weak pass':'Weakest pass';
     cur={type:'msg',h:pass?`${lab}: ${t.n}`:demoted?`Back to learning: ${t.n}`:`Review missed: ${t.n}`,p:pass?`${n} of ${c.res.length} right${h?`, ${h} on a second try`:''}${wq===0&&!c.early?` (+${XP.perfect} XP for a perfect review)`:''}.${rushNote(c)} The next review is in about ${fmtDur(dueAt(c.id)-Date.now())}.${kn.length?` It also counted as the review for ${kn.map(x=>TOP[x].n).join(' and ')}, which ${kn.length>1?'were':'was'} due.`:''}${Object.keys(FLOW[c.id]).filter(x=>learned(x)&&!kn.includes(x)).length?' Simpler skills it contains got partial credit too.':''}`:demoted?(wasCond?`This skill was placed by the placement check without being tested directly, and the first review didn't confirm it. It's on your Learn page as a lesson now.`:`Two reviews missed in a row, so it's no longer mastered. It's on your Learn page as a lesson again.`):`${n} of ${c.res.length} right. It'll come back in about ${fmtDur(Math.max(0,dueAt(c.id)-Date.now()))}. Miss the next review too and it goes back to being a lesson.`};render();return}
   if(a==='qnext'||a==='qskip'){const it=c.items[c.i];const v=a==='qskip'?'':readAns(it.q);if(a==='qnext'&&!(Array.isArray(v)?v.some(x=>x.trim()):String(v).trim())){const n=$('#qwarn');if(n)n.textContent='Type an answer first, or press Skip.';return}c.raw=c.raw||[];c.raw[c.i]=v;c.res[c.i]=a==='qskip'?false:grade(it.q,v).ok;if(a==='qnext'&&!c.res[c.i])rushed(c,shownAt);c.i++;if(c.i>=c.items.length)finishQuiz();else render();return}
-  if(a==='dcheck'||a==='dknow'){const q=c.q,v=a==='dknow'?null:readAns(q);if(a==='dcheck'&&q.kind!=='multi'&&v==='')return;const ok=a==='dcheck'&&grade(q,v).ok;const id=c.order[c.i];lastRaw=v;
+  if(a==='dcheck'||a==='dknow'){const q=c.q,v=a==='dknow'?null:readAns(q);if(a==='dcheck'&&(v===''||blankMulti(q,v)))return;const ok=a==='dcheck'&&grade(q,v).ok;const id=c.order[c.i];lastRaw=v;
     let also=[];const slow=ok&&Date.now()-shownAt>(MOD.slowDiag??120)*1e3;  // TMAW ch. 30: a right but slow answer is weaker evidence
     if(ok){also=evidence(id,(q.kind==='mcq'?.5:1)*(slow?.6:1),q.kind!=='mcq'&&!slow).filter(e=>e!==id)}
     const alsoTxt=also.length?`<div class="note">Also placed, since this skill contains them: ${also.map(e=>TOP[e].n).join(', ')}.</div>`:'';
     if(ok&&learned(id)){c.fb=`<div class="fb ok"><h4>Placed</h4>${alsoTxt}</div>`}
-    else if(ok){c.pend='more';c.fb=`<div class="fb ok" role="status"><h4>Correct</h4><div>That counts towards this skill (${Math.round(S.t[id].ev*100)}% shown). Multiple choice can be guessed, so there's one more question on it.</div>${alsoTxt}</div>`;save();render();return}
+    else if(ok){c.pend='more';c.fb=`<div class="fb ok" role="status"><h4>Correct</h4><div>That counts towards this skill (${Math.round(S.t[id].ev*100)}% shown). ${slow&&q.kind!=='mcq'?'It took a while':'Multiple choice can be guessed'}, so there's one more question on it.</div>${alsoTxt}</div>`;save();render();return}
     else if(a==='dcheck'&&!c.retry){noteMiss('placement',id,q,v);c.retry=1;c.pend='retry';c.fb=`<div class="fb no" role="status"><h4>Not quite</h4><div>Answer: <span class="m">${q.show}</span></div>${stepsHTML(q.steps||[])}<p class="note">There's one more question on this skill, so a single slip doesn't count against you.</p></div>`;render();return}
     else if(a==='dcheck'){noteMiss('placement',id,q,v);c.fb=`<div class="fb no"><h4>Not quite</h4><div>Answer: <span class="m">${q.show}</span>. This skill goes into your lessons${(S.t[id]?.ev||0)>0?`, with ${Math.round(S.t[id].ev*100)}% already shown`:''}. The check carries on with the skills built on it; right answers there count towards this one too.</div></div>`}
     else{desc(id).forEach(d=>c.skip.add(d));c.fb=`<div class="fb no"><h4>Noted</h4><div>Answer: <span class="m">${q.show}</span>. This skill, and everything built on it, goes into your lessons.</div></div>`}save();render();return}
   if(a==='dmore'){const id=c.order[c.i];c.q=c.pend==='more'?freshQ(pick(TOP[id].kp).g,c):diagQ(id);c.pend=null;c.fb=null;lastRaw=null;render();window.scrollTo(0,0);return}
   if(a==='plgo'||a==='pldk'){if(c&&c.type==='place')plAnswer(a==='pldk');return}if(a==='plpause'){cur=null;render();window.scrollTo(0,0);return}
   if(a==='dnext'){diagNext();window.scrollTo(0,0);return}if(a==='dstop'){diagEnd();return}
-  if(a==='prev'){cur={type:'preview',id:b.dataset.id,exs:TOP[b.dataset.id].kp.map(k=>k.g())};location.hash='learn';render();return}
+  if(a==='prev'){if(cur?.type==='quiz'&&!cur.done){location.hash='learn';return}cur={type:'preview',id:b.dataset.id,exs:TOP[b.dataset.id].kp.map(k=>k.g()),back:cur?.type==='preview'?cur.back:cur&&['lesson','review','drill','diag'].includes(cur.type)?cur:null};location.hash='learn';render();return}
   if(a==='learnit'){location.hash='learn';startLesson(b.dataset.id);return}
+  if(a==='grav'){const id=b.dataset.id,on=gravOn().includes(id);if(!on&&(learned(id)||gravOn().length>=GRAV_MAX))return;(S.grav=S.grav||{})[id]={on:on?0:1,at:Date.now()};save();drawMap();nodePanel(id);return}
   if(a==='revit'){location.hash='learn';startReview(b.dataset.id);return}
 });
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t.tagName==='INPUT'||t.tagName==='TEXTAREA')return;
+  if(e.key==='Enter'&&t===document.body&&cur?.fb){if(!e.repeat&&Date.now()-shownAt>=(cur.lok===false?2000:400)){const n=document.querySelector('[data-a=lnext],[data-a=rnext],[data-a=dnext],[data-a=dmore],[data-a=xnext]');if(n){e.preventDefault();n.click()}}return}
   const opts=[...document.querySelectorAll('#run .opt:not([disabled])')];if(!opts.length)return;
   if(/^[1-9]$/.test(e.key)){const o=opts[+e.key-1];if(!o)return;e.preventDefault();opts.forEach(x=>x.setAttribute('aria-pressed',x===o?'true':'false'));o.focus();return}
-  if(e.key==='Enter'&&(t.classList.contains('opt')||t===document.body)){if(e.repeat||Date.now()-shownAt<400){e.preventDefault();return}if(!document.querySelector('#run .opt[aria-pressed=true]')){e.preventDefault();return}const b=document.querySelector('[data-a=check],[data-a=rcheck],[data-a=qnext],[data-a=dcheck],[data-a=xcheck],[data-next]');if(b){e.preventDefault();b.click()}}});
-let shownAt=0;document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT'||e.target.type==='range')return;if(e.repeat||Date.now()-shownAt<(cur?.fb&&cur.lok===false?2000:400)){e.preventDefault();return}const b=document.querySelector('[data-a=check],[data-a=rcheck],[data-a=qnext],[data-a=dcheck],[data-a=xcheck],[data-next]');if(b){e.preventDefault();b.click()}else{const n=document.querySelector('[data-a=lnext],[data-a=rnext],[data-a=dnext],[data-a=dmore],[data-a=xnext]');if(n){e.preventDefault();n.click()}}});
+  if(e.key==='Enter'&&(t.classList.contains('opt')||t===document.body)){if(e.repeat||Date.now()-shownAt<400){e.preventDefault();return}if(!document.querySelector('#run .opt[aria-pressed=true]')){e.preventDefault();return}const b=document.querySelector('[data-a=check],[data-a=rcheck],[data-a=qnext],[data-a=dcheck],[data-a=xcheck],[data-a=plgo],[data-next]');if(b){e.preventDefault();b.click()}}});
+let shownAt=0;document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT'||e.target.type==='range')return;if(e.repeat||Date.now()-shownAt<(cur?.fb&&cur.lok===false?2000:400)){e.preventDefault();return}const b=document.querySelector('[data-a=check],[data-a=rcheck],[data-a=qnext],[data-a=dcheck],[data-a=xcheck],[data-a=plgo],[data-next]');if(b){e.preventDefault();const I=[...document.querySelectorAll('.parts input')],nx=I.slice(I.indexOf(e.target)+1).find(x=>!x.value.trim());if(I.includes(e.target)&&nx)nx.focus();else b.click()}else{const n=document.querySelector('[data-a=lnext],[data-a=rnext],[data-a=dnext],[data-a=dmore],[data-a=xnext]');if(n){e.preventDefault();n.click()}}});
 
 // ---------- map ----------
 // ---------- skill map: layered knowledge graph (Math Academy style), pan & zoom ----------
@@ -800,14 +841,16 @@ function sizeMap(){const wr=$('#mapwrap'),h=$('header').getBoundingClientRect().
 const nodeState=id=>learned(id)?(isDue(id)?'due':'mast'):S.t[id]?.st==='failed'?'fail':frontier(id)?'front':'lock';
 function drawMap(){sizeMap();const first=!LAYOUT;if(first)$('#cam').innerHTML=`<text x="40" y="40" fill="var(--mut)" font-size="13">Initializing…</text>`;
   const {P,W,H}=mapLayout();MAPDIM={W,H,P};
+  setGrav();const gs=new Set(gravOn());
   const up=SEL?ancestors(SEL):new Set,dn=SEL?desc(SEL):new Set,inCh=id=>!SEL||id===SEL||up.has(id)||dn.has(id);
   let s=`<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="var(--gE)"/></marker><marker id="ahh" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="var(--hi)"/></marker></defs>`;
   for(const t of T)for(const p of t.pre){const a=P[p],b=P[t.id],x1=a.x,y1=a.y-a.ry,x2=b.x,y2=b.y+b.ry+2,dy=(y1-y2)*.5;
-    const hl=SEL&&((t.id===SEL||up.has(t.id))&&up.has(p)||(p===SEL||dn.has(p))&&dn.has(t.id));
-    s+=`<path d="M${x1} ${y1}C${x1} ${y1-dy} ${x2} ${y2+dy} ${x2} ${y2}" fill="none" stroke="${hl?'var(--hi)':'var(--gE)'}" stroke-width="${hl?2.2:1}" marker-end="url(#${hl?'ahh':'ah'})" opacity="${!SEL||hl?1:.12}"/>`}
+    const gv=!SEL&&gs.size&&GRAV.has(t.id)&&GRAV.has(p)&&!learned(t.id),hl=gv||SEL&&((t.id===SEL||up.has(t.id))&&up.has(p)||(p===SEL||dn.has(p))&&dn.has(t.id));
+    s+=`<path d="M${x1} ${y1}C${x1} ${y1-dy} ${x2} ${y2+dy} ${x2} ${y2}" fill="none" stroke="${hl?'var(--hi)':'var(--gE)'}" stroke-width="${hl?2.2:1}" marker-end="url(#${hl?'ahh':'ah'})" opacity="${hl||!SEL&&!gs.size?1:SEL?.12:.45}"/>`}
   for(const t of T){const p=P[t.id],st=nodeState(t.id),me=t.id===SEL,n=p.lines.length,lab={mast:'mastered',due:'mastered, review due',front:'ready to learn',fail:'paused',lock:'locked'}[st];
-    s+=`<g class="n ${st}" tabindex="0" role="button" data-id="${t.id}" aria-label="${t.n}: ${lab}" opacity="${inCh(t.id)?1:.22}">`+
+    s+=`<g class="n ${st}" tabindex="0" role="button" data-id="${t.id}" aria-label="${t.n}: ${lab}${gs.has(t.id)?', priority':''}" opacity="${inCh(t.id)?1:.22}">`+
       (me?`<ellipse cx="${p.x}" cy="${p.y}" rx="${p.rx+6}" ry="${p.ry+6}" fill="none" stroke="var(--hi)" stroke-width="3"/>`:'')+
+      (gs.has(t.id)?`<ellipse cx="${p.x}" cy="${p.y}" rx="${p.rx+11}" ry="${p.ry+11}" fill="none" stroke="var(--hi)" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>`:'')+
       `<ellipse cx="${p.x}" cy="${p.y}" rx="${p.rx}" ry="${p.ry}" class="nb" ${st==='fail'?'stroke="var(--bad)" stroke-width="2" stroke-dasharray="5 3"':''}/>`+
       `<text x="${p.x}" y="${p.y-(n-1)*6.5+4}" text-anchor="middle" class="nt">${p.lines.map((l,i)=>`<tspan x="${p.x}" dy="${i?13:0}">${l}</tspan>`).join('')}</text></g>`}
   $('#cam').innerHTML=s;if(!CAM)fitCam();applyCam()}
@@ -823,7 +866,9 @@ function selectNode(id){SEL=id;drawMap();const pn=$('#node');if(!id){pn.hidden=t
   const r=$('#mapwrap').getBoundingClientRect(),p=MAPDIM.P[id],wide=r.width>700,pw=wide?400:0,ph=wide?0:r.height*.55;
   if(CAM.k<.7){CAM.k=.9}const sx=CAM.tx+p.x*CAM.k,sy=CAM.ty+p.y*CAM.k;
   if(sx<40||sx>r.width-pw-40||sy<80||sy>r.height-ph-40||CAM.k===.9){CAM.tx=(r.width-pw)/2-p.x*CAM.k;CAM.ty=(r.height-ph)/2-p.y*CAM.k}applyCam()}
-function nodePanel(id){const t=TOP[id],s=S.t[id],L1=learned(id);$('#node').innerHTML=`<div class="top row" style="justify-content:space-between"><span class="note">${STR[t.s]} · ${L1?`mastered · memory ${Math.round(memNow(id)*100)}% · reps ${s.rep.toFixed(1)}`:frontier(id)?(HELD.has(id)?(failedToday().includes(id)||tooDeep().includes(id)?'back tomorrow':'waiting for your other strands'):'ready to learn'):S.t[id]?.st==='failed'?'paused, retry after a break':'locked'}</span><button class="btn ghost" data-m="close" aria-label="Close panel" style="min-height:36px;padding:2px 12px">×</button></div><h3 style="margin:.2em 0 .4em">${t.n}</h3><p><b>Builds on:</b> ${t.pre.map(p=>TOP[p].n).join(', ')||'nothing, it\'s a foundation'}.<br><b>Unlocks:</b> ${(KIDS[id]||[]).map(k=>TOP[k].n).join(', ')||'nothing yet, it\'s at the top'}.</p>${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Parts: ${t.kp.map(k=>k.n).join(' · ')}${Object.keys(FLOW[id]).length?`. Passing it also credits: ${Object.entries(FLOW[id]).map(([e,w])=>`${TOP[e].n} (${Math.round(w*100)}%)`).join(', ')}`:''}.</p><div class="row"><button class="btn ghost" data-a="prev" data-id="${id}">Preview lesson</button>${frontier(id)&&!HELD.has(id)&&!quizDue()?`<button class="btn go" data-a="learnit" data-id="${id}">Learn it now</button>`:''}${L1&&!quizDue()?`<button class="btn ghost" data-a="revit" data-id="${id}">Review now</button>`:''}</div>${ext('node',id)}`}
+function nodePanel(id){const t=TOP[id],s=S.t[id],L1=learned(id);$('#node').innerHTML=`<div class="top row" style="justify-content:space-between"><span class="note">${STR[t.s]} · ${L1?`mastered · memory ${Math.round(memNow(id)*100)}% · reps ${s.rep.toFixed(1)}`:frontier(id)?(HELD.has(id)?(failedToday().includes(id)||tooDeep().includes(id)?'back tomorrow':'waiting for your other strands'):'ready to learn'):S.t[id]?.st==='failed'?'paused, retry after a break':'locked'}</span><button class="btn ghost" data-m="close" aria-label="Close panel" style="min-height:36px;padding:2px 12px">×</button></div><h3 style="margin:.2em 0 .4em">${t.n}</h3><p><b>Builds on:</b> ${t.pre.map(p=>TOP[p].n).join(', ')||'nothing, it\'s a foundation'}.<br><b>Unlocks:</b> ${(KIDS[id]||[]).map(k=>TOP[k].n).join(', ')||'nothing yet, it\'s at the top'}.</p>${t.chk?`<p><b>Mastered when:</b> ${t.chk}</p>`:''}<p class="note">Parts: ${t.kp.map(k=>k.n).join(' · ')}${Object.keys(FLOW[id]).length?`. Passing it also credits: ${Object.entries(FLOW[id]).map(([e,w])=>`${TOP[e].n} (${Math.round(w*100)}%)`).join(', ')}`:''}.</p><div class="row"><button class="btn ghost" data-a="prev" data-id="${id}">Preview lesson</button>${frontier(id)&&!HELD.has(id)&&!quizDue()?`<button class="btn go" data-a="learnit" data-id="${id}">Learn it now</button>`:''}${L1&&!quizDue()?`<button class="btn ghost" data-a="revit" data-id="${id}">Review now</button>`:''}${L1?'':gravBtn(id)}</div>${ext('node',id)}`}
+const gravBtn=id=>{const g=gravOn(),on=g.includes(id),n=[...wayTo(id)].filter(x=>!learned(x)).length;
+  return on?`<button class="btn" data-a="grav" data-id="${id}" aria-pressed="true">◎ Priority on · ${n} lesson${n===1?'':'s'} to go</button>`:g.length>=GRAV_MAX?`<span class="note">${GRAV_MAX} skills already have priority, the most at once.</span>`:`<button class="btn ghost" data-a="grav" data-id="${id}" aria-pressed="false" title="Lessons that lead here come first">◎ Priority</button>`}
 {const wr=$('#mapwrap'),pts=new Map;let start=null,moved=false,downNode=null,pinch=null;
   wr.addEventListener('pointerdown',e=>{if(e.target.closest('.maptools,.mappanel,.maplegend')||e.button>0)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){downNode=e.target.closest('g.n');moved=false;start={x:e.clientX,y:e.clientY}}else{const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)};moved=true}});
   wr.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!CAM)return;const p=pts.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -858,7 +903,7 @@ window.addEventListener('hashchange',route);
 // ---------- import/export ----------
 $('#exp').addEventListener('click',async()=>{const j=JSON.stringify(S);try{await navigator.clipboard.writeText(j);syncMsg('Progress copied to the clipboard.')}catch(e){$('#io').hidden=false;$('#io').innerHTML='<p>Copy this:</p><textarea readonly></textarea>';$('#io textarea').value=j}});
 $('#imp').addEventListener('click',()=>{$('#io').hidden=false;$('#io').innerHTML='<p>Paste progress JSON, then press Load:</p><textarea id="impt"></textarea><div class="row"><button class="btn" id="impgo">Load</button></div>';$('#impgo').addEventListener('click',()=>{try{S=merge(S,normalize(JSON.parse($('#impt').value)));save();$('#io').hidden=true;cur=null;route();syncMsg('Progress imported and merged.')}catch(e){syncMsg('That isn\'t valid progress data.')}})});
-$('#reset').addEventListener('click',()=>{$('#io').hidden=false;$('#io').innerHTML='<p>Erase all your progress in <b>'+esc(MOD.header)+'</b> on every device? Your other courses aren\'t affected. This can\'t be undone.</p><div class="row"><button class="btn" id="rsgo">Erase this course</button><button class="btn ghost" id="rsno">Keep it</button></div>';$('#rsno').addEventListener('click',()=>{$('#io').hidden=true});$('#rsgo').addEventListener('click',()=>{const th=S.theme;S=fresh();S.theme=th;S.reset=Date.now();save();cur=null;$('#io').hidden=true;route()})});
+$('#reset').addEventListener('click',()=>{$('#io').hidden=false;$('#io').innerHTML='<p>Erase all your progress in <b>'+esc(MOD.header)+'</b> on every device? Your other courses aren\'t affected. This can\'t be undone.</p><div class="row"><button class="btn" id="rsgo">Erase this course</button><button class="btn ghost" id="rsno">Keep it</button></div>';$('#rsno').addEventListener('click',()=>{$('#io').hidden=true});$('#rsgo').addEventListener('click',()=>{const th=S.theme;S=fresh();S.theme=th;S.reset=Date.now();try{localStorage.removeItem(MK_KEY)}catch(e){}save();cur=null;$('#io').hidden=true;route()})});
 
 function applyTheme(){const d=S.theme!=='light';try{localStorage.setItem('trainer-hub-theme',d?'dark':'light')}catch(e){}document.documentElement.dataset.theme=d?'dark':'light';const b=$('#theme');b.textContent=d?'☀︎':'☾';b.setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode')}
 $('#theme').addEventListener('click',()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme();save();if(location.hash==='#map')drawMap()});
@@ -870,7 +915,7 @@ route();setInterval(()=>{if(!cur)renderNext();else header()},60000);
   const snap=await d.doc(DOC).get();clearTimeout(tm);db=d;
   const r=snap.exists?snap.data():null;
   const remote=r&&r.state?normalize(JSON.parse(JSON.stringify(r.state))):null;
-  if(remote){const m=merge(S,remote);const changedRemote=sig(m)!==sig(remote);S=m;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!cur)route();else header();
+  if(remote){const m=merge(S,remote);const changedRemote=sig(forCloud(m))!==sig(remote);S=m;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!cur)route();else header();
     const n=T.filter(x=>learned(x.id)).length;syncMsg(`Progress loaded from your account: ${n} skill${n===1?'':'s'} mastered.`);if(changedRemote){dirty=true;push()}}
   else if(S.updated){dirty=true;push()}else syncMsg('Synced with your account.');
 syncState='ok';}catch(e){offline('Cloud sync failed: progress is saved on this device only.')}})();

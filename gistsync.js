@@ -8,21 +8,21 @@
 const CFG_KEY='hn-gist-sync',FILE='hindi-progress.json',DESC='Hindi Trainer progress (synced by the app)',API='https://api.github.com';
 const cfg=()=>{try{return JSON.parse(localStorage.getItem(CFG_KEY))||{}}catch(e){return {}}};
 const setCfg=c=>localStorage.setItem(CFG_KEY,JSON.stringify(c));
-async function gh(path,opt={}){const c=cfg();const r=await fetch(API+path,{...opt,cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+c.token,'X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+async function gh(path,opt={}){const c=cfg();const r=await fetch(API+path,{...opt,signal:AbortSignal.timeout(20000),cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+c.token,'X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
   if(!r.ok){const e=new Error('GitHub '+r.status);e.code=r.status===401?'bad token':r.status===403||r.status===404?'no gist access':'github '+r.status;throw e}return r.status===204?null:r.json()}
 // find (or create) the progress gist; remembers its id
 async function gistId(create){const c=cfg();if(c.id)return c.id;
   for(let page=1;page<=5;page++){const l=await gh(`/gists?per_page=100&page=${page}`);const g=l.find(x=>x.files&&x.files[FILE]);if(g){setCfg({...cfg(),id:g.id});return g.id}if(l.length<100)break}
   if(!create)return null;const g=await gh('/gists',{method:'POST',body:JSON.stringify({description:DESC,public:false,files:{[FILE]:{content:'{}'}}})});setCfg({...cfg(),id:g.id});return g.id}
 async function readRemote(){const id=await gistId(false);if(!id)return null;const g=await gh('/gists/'+id);const f=g.files&&g.files[FILE];if(!f)return null;
-  let txt=f.content;if(f.truncated)txt=await (await fetch(f.raw_url,{cache:'no-store'})).text();try{const d=JSON.parse(txt);return d&&d.state?d:null}catch(e){return null}}
+  let txt=f.content;if(f.truncated)txt=await (await fetch(f.raw_url,{cache:'no-store'})).text();if(!txt)return null;let d;try{d=JSON.parse(txt)}catch(e){throw Object.assign(new Error('unreadable'),{code:'unreadable progress file'})}return d&&d.state?d:null}   // unreadable is not empty: never write over it
 async function writeRemote(d){const id=await gistId(true);await gh('/gists/'+id,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(d)}}})})}
 const on=()=>!!cfg().token;
 // the engine-facing interface
-const GDB={doc:()=>({
+const GDB={merges:true,doc:()=>({
   async get(){const d=await readRemote();return {exists:!!d,data:()=>d}},
-  async set(obj){let st=obj.state;try{const r=await readRemote();if(r&&r.state){st=merge(normalize(JSON.parse(JSON.stringify(r.state))),st);
-      if(typeof S!=='undefined'&&sig(st)!==sig(S)){S=merge(S,st);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!cur)route();else header()}}}catch(e){if(e.code==='bad token')throw e}
+  async set(obj){let st=obj.state;const r=await readRemote();if(r&&r.state){st=merge(normalize(JSON.parse(JSON.stringify(r.state))),st);
+      if(typeof S!=='undefined'&&sig(st)!==sig(S)){S=merge(S,st);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!cur)route();else header()}}   // a failed read stops the save: writing blind could drop another device's work
     await writeRemote({state:st,updated:Date.now()});const c=cfg();setCfg({...c,last:Date.now()})}})};
 window.claude=window.claude||{use:async n=>n==='db'&&on()?GDB:null};
 // pull + merge now (foreground, back online, after setup); also makes the engine start pushing if it was offline at launch
@@ -38,14 +38,14 @@ async function backfill(){if(S.dxv||!S.log.length)return;let from=logFrom(S);
     const m=daySum(all.values());const c=dayT(dk(logFrom(S)));for(const k in m)if(dayT(k)<=c)S.dx[k]=dxMax(S.dx[k],m[k])}
   S.dxv=1;save();if(!cur)route();else header()}
 let busy=false;
-async function resync(why){if(!on()||busy||typeof S==='undefined')return;if(!navigator.onLine){syncMsg('Offline: progress is saved on this device and will sync when you\'re back online.');return}
+async function resync(why){if(!on()||busy||typeof S==='undefined')return false;let ok=false;if(!navigator.onLine){syncMsg('Offline: progress is saved on this device and will sync when you\'re back online.');return false}
   busy=true;try{const r=await readRemote();if(r&&r.state){const remote=normalize(JSON.parse(JSON.stringify(r.state)));const m=merge(S,remote);const changedLocal=sig(m)!==sig(S),changedRemote=sig(m)!==sig(remote);
       S=m;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(changedLocal){if(!cur)route();else header()}db_on();if(changedRemote){dirty=true;push()}}
     else{db_on();if(S.updated){dirty=true;push()}}
     try{await backfill()}catch(e){}  // tries again at the next sync
-    setCfg({...cfg(),last:Date.now()});syncMsg(`Synced with GitHub at ${hhmm(Date.now())}.`)}
+    setCfg({...cfg(),last:Date.now()});ok=true;syncMsg(`Synced with GitHub at ${hhmm(Date.now())}.`)}
   catch(e){syncMsg(e.code==='bad token'?'Sync stopped: GitHub rejected the token. Tap "Sync settings" to enter a new one.':`Couldn't reach GitHub (${e.code||'network'}); progress is saved on this device and will sync later.`)}
-  busy=false;footer()}
+  busy=false;footer();return ok}
 // engine globals (top-level let in engine.js, shared across classic scripts)
 function db_on(){db_set(GDB)}
 function db_set(x){db=x;syncState=x?'ok':'local'}
@@ -76,7 +76,7 @@ function openDlg(){let d=document.getElementById('gjdlg');if(d)d.remove();const 
   d.querySelector('#gjclose').onclick=()=>d.close();
   d.querySelector('#gjsave').onclick=async()=>{const t=d.querySelector('#gjtok').value.trim();if(!t){msg('Paste the token first.');return}
     const old=cfg();setCfg({token:t});msg('Checking the token…');
-    try{await gh('/gists?per_page=1');await gistId(true);msg('Sync is on. Merging your progress…');await resync('setup');msg('Sync is on, and this device is up to date.');setTimeout(()=>{d.close();openDlg()},900)}
+    try{await gh('/gists?per_page=1');await gistId(true);msg('Sync is on. Merging your progress…');const up=await resync('setup');msg(up?'Sync is on, and this device is up to date.':'Sync is on. This device will catch up at the next sync.');setTimeout(()=>{d.close();openDlg()},900)}
     catch(e){setCfg(old);msg(e.code==='bad token'?'GitHub rejected that token. Check you copied all of it.':e.code==='no gist access'?'That token can\'t use Gists: give it "Gists: Read and write".':'Couldn\'t reach GitHub. Are you online?')}};
   const now=d.querySelector('#gjnow');if(now)now.onclick=async()=>{msg('Syncing…');await resync('manual');msg(document.getElementById('sync').textContent)};
   const offb=d.querySelector('#gjoff');if(offb)offb.onclick=()=>{localStorage.removeItem(CFG_KEY);db_set(null);msg('Sync is off on this device. Your progress here is kept.');syncMsg('Sync is off: progress is saved on this device only.')}}
