@@ -169,9 +169,9 @@ let LG_SRC=null;
 function lgSources(){if(LG_SRC)return LG_SRC;LG_SRC=new Map;const re=LG.wordLessons||/^r3[a-z](_|$)/;
   for(const t of T)if(t.vocab||re.test(t.id))for(const r of t.vocab?t.kp[0].items:t.kp.flatMap(k=>k.items||[]))if(Array.isArray(r)&&typeof r[1]==='string'){const k=r[0].normalize('NFC');if(!LG_SRC.has(k))LG_SRC.set(k,[]);LG_SRC.get(k).push([t.id,r[1]])}
   return LG_SRC}
-// for each word of a word lesson: the lesson it is already known from, or null
+// for each word of a word lesson: the lesson it is already known from, '@ext' (known outside the app: LG_EXT, e.g. from Anki), or null
 function lgKnown(id){const s=S.t[id];if(s&&(s.demoted||s.st==='failed'))return TOP[id].kp[0].items.map(()=>null);   // failed before: every word is asked again
-  return TOP[id].kp[0].items.map(([w,m])=>{const x=(lgSources().get(w.normalize('NFC'))||[]).find(([v,n])=>v!==id&&learned(v)&&!isDue(v)&&lgSame(m,n));return x?x[0]:null})}
+  return TOP[id].kp[0].items.map(([w,m])=>{const x=(lgSources().get(w.normalize('NFC'))||[]).find(([v,n])=>v!==id&&learned(v)&&!isDue(v)&&lgSame(m,n));return x?x[0]:typeof LG_EXT==='function'&&LG_EXT(w.normalize('NFC'),m)?'@ext':null})}
 
 // ---------- helpers (prefixed hn/HN to stay clear of engine names) ----------
 const hd=s=>`<span class="hd" lang="hi">${s}</span>`;
