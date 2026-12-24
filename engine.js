@@ -18,7 +18,10 @@ const DAY=864e5,HR=36e5,KEY=MOD.key,EXAM=MOD.exam?new Date(MOD.exam).getTime():0
 const LEFT_SHARE=MOD.leftShare||1/2,gapCap=()=>{const d=(EXAM-Date.now())/DAY;return EXAM&&d>0?Math.max(1,d*LEFT_SHARE):Infinity};
 const Ivl=r=>Math.min((MOD.ivl||1)*2**(Math.max(0,r)-1),gapCap());           // days
 let S=fresh();
-function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null,pl:null}}
+// calendar day of a time, and back
+function dk(t){const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function dayT(k){const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).getTime()}
+function fresh(){return {v:1,updated:0,t:{},xp:0,log:[],sinceQuiz:0,remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null,pl:null,dx:{},dxv:0}}
 // Language courses (our choice): however fast the learner, the first gaps only double (about 1, 2, 4, 8, 16 days). A new language is thousands of small,
 // weakly linked items, so later work refreshes fewer of them than in maths. After EARLY passes' worth, speed stretches the gaps again.
 const EARLY=MOD.early??(MOD.lang?4:0);
@@ -106,7 +109,14 @@ function openXP(id){let x=0;for(let i=S.log.length-1;i>=0;i--){const l=S.log[i];
 const partXP=c=>(c.pxp||0)<=XP.lessonPart&&openXP(c.id)<XP.lessonPart*TOP[c.id].kp.length?1:0;
 const rushPen=c=>(c.rush||0)>=RUSH_N?XP.rush:0;
 const rushNote=c=>rushPen(c)?` ${c.rush} wrong answers came in under ${RUSH_S} seconds, so this cost ${XP.rush} XP. Work each one out properly.`:'';
-function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});if(S.log.length>500)S.log.splice(0,S.log.length-500);S.xp+=xp}
+// S.dx {day: [XP, entries]} keeps every day's total for good. The log holds only the newest 500 entries and each question is one, so a busy week used to push older days off the heat map.
+// Days the log still covers in full are taken from it exactly; the day it starts on (once trimmed) and earlier days keep the record with the most entries.
+function logFrom(x){return x&&x.log&&x.log.length>=500?x.log[0].t:0}
+const dxMax=(a,b)=>!a?b:!b?a:b[1]>a[1]||(b[1]===a[1]&&b[0]>a[0])?b:a;
+function daySum(L){const m={};for(const l of L){const k=dk(l.t),x=m[k]||(m[k]=[0,0]);x[0]+=l.xp||0;x[1]++}return m}
+function dayFix(s,from){const m=daySum(s.log);const c=from?dayT(dk(from)):-1;s.dx=s.dx||{};
+  for(const k in m)s.dx[k]=dayT(k)>c?m[k]:dxMax(s.dx[k],m[k]);return s}
+function addLog(k,id,ok,xp){S.log.push({t:Date.now(),k,id,ok,xp});const d=dk(Date.now());const x=(S.dx=S.dx||{})[d]||[0,0];S.dx[d]=[x[0]+xp,x[1]+1];dayFix(S,logFrom(S));if(S.log.length>500)S.log.splice(0,S.log.length-500);S.xp+=xp}
 
 // task selection: compression → quiz → frontier (fend-off, non-interference, breadth)
 const REV_CAP=MOD.revCap??3,  // at most 3 reviews in a row, so at least ~25% of tasks are lessons (TMAW ch. 22)
@@ -175,7 +185,7 @@ const cool=id=>{const s=S.t[id];return s&&s.st==='failed'&&Date.now()-s.failAt<3
 let db=null,dirty=false,writing=false,stimer=null;
 const syncMsg=x=>{$('#sync').textContent=x};let syncState='pending';
 const offline=x=>{syncState='local';syncMsg(x);if(!cur)renderNext()};
-function normalize(x){const s=fresh();if(x&&typeof x==='object')for(const k of Object.keys(s))if(k in x)s[k]=x[k];splitCarry2(s);for(const id of Object.keys(s.t))if(!TOP[id])delete s.t[id];splitCarry(s);return deflateXP(s)}
+function normalize(x){const s=fresh();if(x&&typeof x==='object')for(const k of Object.keys(s))if(k in x)s[k]=x[k];splitCarry2(s);for(const id of Object.keys(s.t))if(!TOP[id])delete s.t[id];splitCarry(s);const y=deflateXP(s);y.dx={...(y.dx||{})};return dayFix(y,logFrom(y))}
 // A course that splits a topic into several lessons lists the new ids in TSPLIT {old:[new…]} with TSPLIT_AT {old:ms}: a topic mastered before the split counts its new lessons as mastered too (once; they then live their own lives).
 // SPLIT_CARRY (lib.js capSplit with prev): when a course changes how it splits topics, a lesson mastered under the old split
 // (before `at`) also counts its parts' new lessons. Runs before unknown ids are dropped, since an old lesson id may no longer exist.
@@ -203,7 +213,7 @@ async function push(){if(!db||writing||!dirty)return;writing=true;dirty=false;
 function sinceReset(x,R){if(!x||(x.reset||0)>=R)return x;const y=JSON.parse(JSON.stringify(x));y.reset=R;
   for(const id of Object.keys(y.t||{}))if(Math.max(y.t[id].last||0,y.t[id].demoted||0,y.t[id].failAt||0,y.t[id].evAt||0)<R)delete y.t[id];
   for(const f of ['log','miss','flags','past','talk'])y[f]=(y[f]||[]).filter(l=>l.t>=R);
-  y.xp=y.log.reduce((s,l)=>s+(l.xp||0),0);y.diag=y.log.some(l=>l.k==='diag')?y.diag:0;y.remed=(y.remed||[]).filter(id=>y.t[id]);y.recent=[];y.sinceQuiz=0;if(y.pl&&(y.pl.t0||0)<R)y.pl=null;
+  y.xp=y.log.reduce((s,l)=>s+(l.xp||0),0);y.dx=Object.fromEntries(Object.entries(y.dx||{}).filter(([k])=>dayT(k)>R));y.diag=y.log.some(l=>l.k==='diag')?y.diag:0;y.remed=(y.remed||[]).filter(id=>y.t[id]);y.recent=[];y.sinceQuiz=0;if(y.pl&&(y.pl.t0||0)<R)y.pl=null;
   if(y.updated<R)y.updated=0;return y}
 function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);b=sinceReset(b,R);if(a)a=deflateXP(JSON.parse(JSON.stringify(a)));if(b)b=deflateXP(JSON.parse(JSON.stringify(b)));
   if(!a||!a.updated)return normalize(b);if(!b||!b.updated)return normalize(a);
@@ -213,7 +223,9 @@ function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);
     const dem=(z,w)=>!!(z&&z.demoted&&z.demoted>=(w?.last||0));
     if(!y||dem(x,y)||(!dem(y,x)&&(rank(x)>rank(y)||(rank(x)===rank(y)&&((x.last||0)>(y.last||0)||((x.last||0)===(y.last||0)&&(x.evAt||0)>(y.evAt||0)))))))o.t[id]=JSON.parse(JSON.stringify(x))}
   const seen=new Set,lg=[];for(const l of [...(a.log||[]),...(b.log||[])]){const k=l.t+'|'+l.k+'|'+l.id;if(!seen.has(k)){seen.add(k);lg.push(l)}}
-  lg.sort((x,y)=>x.t-y.t);o.log=lg.slice(-500);
+  lg.sort((x,y)=>x.t-y.t);o.log=lg;
+  {const D={...(a.dx||{})};for(const [k,v] of Object.entries(b.dx||{}))D[k]=dxMax(D[k],v);o.dx=D;dayFix(o,Math.max(logFrom(a),logFrom(b),lg.length>500?lg[0].t:0));o.dxv=Math.max(a.dxv||0,b.dxv||0)}  // daily XP: the fuller record per day
+  o.log=lg.slice(-500);
   for(const [f,cap] of [['miss',40],['flags',60]]){const sn=new Map,u=[];for(const l of [...(a[f]||[]),...(b[f]||[])]){const k=l.t+'|'+l.id;if(!sn.has(k)){sn.set(k,u.length);u.push(l)}else if((l.uat||0)>(u[sn.get(k)].uat||0))u[sn.get(k)]=l}u.sort((x,y)=>x.t-y.t);o[f]=u.slice(-cap)}
   {const A=a.pl,Z=b.pl;if(A&&Z){const [x,y]=(A.t0||0)>=(Z.t0||0)?[A,Z]:[Z,A];o.pl=JSON.parse(JSON.stringify(x));if((x.t0||0)===(y.t0||0)){const sn=new Set,u=[];for(const r of [...x.a,...y.a])if(!sn.has(r.t)){sn.add(r.t);u.push(r)}o.pl.a=u.sort((m,n)=>m.t-n.t);o.pl.done=Math.max(x.done||0,y.done||0);o.pl.n=Math.max(x.n||0,y.n||0)}}else o.pl=A||Z||null}
   const lsum=o.log.reduce((s,l)=>s+(l.xp||0),0);o.xp=o.log.length<500?lsum:Math.max(a.xp||0,b.xp||0,lsum);o.xpv=2;  // a full history is the truth; only a trimmed (500+) one falls back to the larger total
@@ -222,7 +234,7 @@ function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);
   o.diag=Math.max(a.diag||0,b.diag||0);o.remed=[...new Set([...(a.remed||[]),...(b.remed||[])])];
   if(typeof rdMerge==='function'&&(a.read||b.read))o.read=rdMerge(a.read,b.read);  // reading-speed trainer (read/store.js): per-item, per-device merge
   o.reset=R;o.updated=Math.max(a.updated,b.updated);return o}
-const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),x.read?.at||0]);
+const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last]),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),x.read?.at||0,Object.entries(x.dx||{}).sort((p,q)=>p[0]<q[0]?-1:1),x.dxv||0]);
 addEventListener('pagehide',()=>{if(dirty){clearTimeout(stimer);push()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty){clearTimeout(stimer);push()}});
 try{const l=localStorage.getItem(KEY);if(l)S=normalize(JSON.parse(l))}catch(e){}
@@ -231,23 +243,24 @@ try{const l=localStorage.getItem(KEY);if(l)S=normalize(JSON.parse(l))}catch(e){}
 const $=s=>document.querySelector(s);
 let cur=null,NT=null,tick=null,lastRaw=null;
 function fmtDur(ms){if(ms<=0)return 'now';const h=ms/HR;return h<1?`${Math.ceil(ms/6e4)} min`:h<48?`${Math.round(h)} h`:`${Math.round(h/24)} d`}
-function header(){const d=EXAM-Date.now();$('#countdown').innerHTML=NOEX?(MOD.pace||'Self-paced'):d>0?`${WHAT} in <b>${Math.floor(d/DAY)} d ${Math.floor(d%DAY/HR)} h</b>`:`${WHAT} day`;const t0=new Date();t0.setHours(0,0,0,0);$('#xpday').textContent=S.log.filter(l=>l.t>=t0.getTime()).reduce((a,l)=>a+(l.xp||0),0)}
+function header(){const d=EXAM-Date.now();$('#countdown').innerHTML=NOEX?(MOD.pace||'Self-paced'):d>0?`${WHAT} in <b>${Math.floor(d/DAY)} d ${Math.floor(d%DAY/HR)} h</b>`:`${WHAT} day`;$('#xpday').textContent=xpDays()[dk(Date.now())]||0}
 function stats(){const t=Date.now(),L=T.filter(x=>learned(x.id)).length,D=T.filter(x=>isDue(x.id,t)).length,F=T.filter(x=>frontier(x.id)).length;const nd=T.filter(x=>learned(x.id)&&!isDue(x.id,t)).map(x=>dueAt(x.id)).sort((a,b)=>a-b)[0];
   const weak=T.filter(x=>learned(x.id)&&(S.t[x.id].speed||1)<1).map(x=>x.n);
   $('#stats').innerHTML=`<div class="stats"><div><b>${L}/${T.length}</b><span>skills mastered</span></div><div><b>${D}</b><span>reviews due</span></div><div><b>${F}</b><span>ready to learn</span></div><div><b>${S.xp}</b><span>total XP</span></div><div><b>${nd?fmtDur(nd-t):'none'}</b><span>next review</span></div></div>${weak.length?`<p class="note">Being reviewed directly (no implicit credit) until they're solid: ${weak.join(', ')}.</p>`:''}`}
 function syncWarn(){if(syncState==='local'&&(location.port==='8790'||typeof OFFLINE_APP!=='undefined'))return `<div class="fb ok" role="status"><h4>Offline copy</h4><p style="margin:.3em 0">Progress is saved on this device, with no internet needed. To carry it to the online trainer, press <b>Copy progress</b> below and <b>Import</b> it there; it works the other way round too, and the import merges, so nothing is lost.</p></div>`;return syncState==='local'?`<div class="fb no" role="status"><h4>This page isn't saving to your account</h4><p style="margin:.3em 0">Progress here stays on this device only, so it won't match what you see elsewhere. Open the trainer from claude.ai while signed in to use your synced progress. To bring this device's work across, press <b>Copy progress</b> below, then <b>Import</b> it on the synced page; the import merges, so nothing is lost.</p></div>`:''}
 // ---------- Learn page (Math Academy layout) ----------
-const GOAL=60,dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const GOAL=60;
 const mid=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
-function xpDays(){const m={};for(const l of S.log)m[dk(l.t)]=(m[dk(l.t)]||0)+(l.xp||0);return m}
+const addD=(t,n)=>{const d=new Date(t);d.setDate(d.getDate()+n);return d.getTime()};  // calendar days, so a clock change can't shift the grid
+function xpDays(){return Object.fromEntries(Object.entries(S.dx||{}).map(([k,v])=>[k,v[0]]))}
 function sideHTML(){const m=xpDays(),today=mid(Date.now()),n=T.filter(x=>learned(x.id)).length,pct=Math.round(n/T.length*100),d=EXAM-Date.now();
-  let cs=0;for(let t=today;m[dk(t)];t-=DAY)cs++;if(!cs&&m[dk(today-DAY)])for(let t=today-DAY;m[dk(t)];t-=DAY)cs++;
-  const first=S.log.length?mid(S.log[0].t):today;let ls=0,run=0;for(let t=first;t<=today;t+=DAY){run=m[dk(t)]?run+1:0;ls=Math.max(ls,run)}
-  const vals=Object.values(m),avg=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):0,mx=vals.length?Math.max(...vals):0;
-  const dow=(new Date(today).getDay()+6)%7,mon=today-dow*DAY,start=mon-5*7*DAY,lv=x=>!x?0:x<10?1:x<30?2:x<60?3:4;
-  let heat='';for(let w=0;w<7;w++){heat+='<div class="hw">';for(let r=0;r<7;r++){const t=start+(w*7+r)*DAY,x=m[dk(t)]||0,fut=t>today,ex=!NOEX&&dk(t)===dk(EXAM);heat+=`<i class="h${fut?'f':lv(x)}${ex?' hx':''}" title="${new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}: ${x} XP${ex?` (${WHAT.toLowerCase()} day)`:''}"></i>`}heat+='</div>'}
-  const months=[];for(let w=0;w<7;w++){const t=start+w*7*DAY,lab=new Date(t).toLocaleDateString('en-GB',{month:'short'});months.push(w===0||new Date(t).getDate()<=7?lab:'')}
-  const tx=m[dk(today)]||0,wk=[0,1,2,3,4,5,6].map(i=>m[dk(mon+i*DAY)]||0),wt=wk.reduce((a,b)=>a+b,0),wmax=Math.max(GOAL,...wk);
+  let cs=0;for(let t=today;m[dk(t)];t=addD(t,-1))cs++;if(!cs)for(let t=addD(today,-1);m[dk(t)];t=addD(t,-1))cs++;
+  const first=Math.min(today,...Object.keys(m).map(dayT));let ls=0,run=0;for(let t=first;t<=today;t=addD(t,1)){run=m[dk(t)]?run+1:0;ls=Math.max(ls,run)}
+  const vals=Object.values(m).filter(Boolean),avg=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):0,mx=vals.length?Math.max(...vals):0;
+  const dow=(new Date(today).getDay()+6)%7,mon=addD(today,-dow),start=addD(mon,-35),lv=x=>!x?0:x<10?1:x<30?2:x<60?3:4;
+  let heat='';for(let w=0;w<7;w++){heat+='<div class="hw">';for(let r=0;r<7;r++){const t=addD(start,w*7+r),x=m[dk(t)]||0,fut=t>today,ex=!NOEX&&dk(t)===dk(EXAM);heat+=`<i class="h${fut?'f':lv(x)}${ex?' hx':''}" title="${new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}: ${x} XP${ex?` (${WHAT.toLowerCase()} day)`:''}"></i>`}heat+='</div>'}
+  const months=[];for(let w=0;w<7;w++){const t=addD(start,w*7),lab=new Date(t).toLocaleDateString('en-GB',{month:'short'});months.push(w===0||new Date(t).getDate()<=7?lab:'')}
+  const tx=m[dk(today)]||0,wk=[0,1,2,3,4,5,6].map(i=>m[dk(addD(mon,i))]||0),wt=wk.reduce((a,b)=>a+b,0),wmax=Math.max(GOAL,...wk);
   return `<div class="scard"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b class="ctitle">${MOD.ctitle}</b><a class="pct" href="#map" title="Open the knowledge graph" aria-label="${pct}% mastered: open the knowledge graph">${pct}%</a></div><div class="note" style="margin-top:6px">${NOEX?(MOD.pace||'Self-paced, no deadline'):`${WHAT} on <b>${examWhen()}</b>${d>0?` · in ${Math.floor(d/DAY)} d ${Math.floor(d%DAY/HR)} h`:''}`}</div><div class="note">${n} of ${T.length} topics mastered</div></div>
   <div class="scard"><b>Activity</b><div class="act4"><div><b>${cs}</b><span>Current streak</span></div><div><b>${ls}</b><span>Longest streak</span></div><div><b>${avg}</b><span>Avg daily XP</span></div><div><b>${mx}</b><span>Max daily XP</span></div></div>
     <div class="heatwrap"><div class="hm">${months.map(x=>`<span>${x}</span>`).join('')}</div><div class="heat" role="img" aria-label="Daily XP over the last six weeks">${heat}</div><div class="hl">Less <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> More</div></div></div>

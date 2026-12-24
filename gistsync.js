@@ -26,11 +26,23 @@ const GDB={doc:()=>({
     await writeRemote({state:st,updated:Date.now()});const c=cfg();setCfg({...c,last:Date.now()})}})};
 window.claude=window.claude||{use:async n=>n==='db'&&on()?GDB:null};
 // pull + merge now (foreground, back online, after setup); also makes the engine start pushing if it was offline at launch
+// One-time repair: days that had already dropped out of the 500-entry log are read back from the Gist's own older versions.
+// Each older log overlaps the next, so a few of them laid end to end give the full history; S.dx then keeps the daily totals.
+async function backfill(){if(S.dxv||!S.log.length)return;let from=logFrom(S);
+  if(from){const id=await gistId(false);if(!id)return;const C=[];for(let p=1;p<=60;p++){const l=await gh(`/gists/${id}/commits?per_page=100&page=${p}`);C.push(...l.map(c=>[Date.parse(c.committed_at),c.version]));if(l.length<100)break}
+    C.sort((x,y)=>x[0]-y[0]);const all=new Map(S.log.map(l=>[l.t+'|'+l.k+'|'+l.id,l]));let i=C.length;
+    for(let n=0;n<40&&from;n++){let j=C.findIndex(c=>c[0]>=from);if(j<0||j>=i)j=i-1;if(j<0)break;i=j;
+      const f=(await gh(`/gists/${id}/${C[j][1]}`)).files?.[FILE];if(!f)break;let d;try{d=JSON.parse(f.truncated?await (await fetch(f.raw_url)).text():f.content)}catch(e){break}
+      if(!d||!d.state||!(d.state.log||[]).length)break;const o=normalize(d.state);for(const l of o.log)if(l.t>=(S.reset||0)&&!all.has(l.t+'|'+l.k+'|'+l.id))all.set(l.t+'|'+l.k+'|'+l.id,l);
+      const g=logFrom(o);if(g&&g>=from)continue;from=g}
+    const m=daySum(all.values());const c=dayT(dk(logFrom(S)));for(const k in m)if(dayT(k)<=c)S.dx[k]=dxMax(S.dx[k],m[k])}
+  S.dxv=1;save();if(!cur)route();else header()}
 let busy=false;
 async function resync(why){if(!on()||busy||typeof S==='undefined')return;if(!navigator.onLine){syncMsg('Offline: progress is saved on this device and will sync when you\'re back online.');return}
   busy=true;try{const r=await readRemote();if(r&&r.state){const remote=normalize(JSON.parse(JSON.stringify(r.state)));const m=merge(S,remote);const changedLocal=sig(m)!==sig(S),changedRemote=sig(m)!==sig(remote);
       S=m;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(changedLocal){if(!cur)route();else header()}db_on();if(changedRemote){dirty=true;push()}}
     else{db_on();if(S.updated){dirty=true;push()}}
+    try{await backfill()}catch(e){}  // tries again at the next sync
     setCfg({...cfg(),last:Date.now()});syncMsg(`Synced with GitHub at ${hhmm(Date.now())}.`)}
   catch(e){syncMsg(e.code==='bad token'?'Sync stopped: GitHub rejected the token. Tap "Sync settings" to enter a new one.':`Couldn't reach GitHub (${e.code||'network'}); progress is saved on this device and will sync later.`)}
   busy=false;footer()}
