@@ -26,7 +26,7 @@ function render(){const now=Date.now(),t=c=>c.exam?new Date(c.exam).getTime():9e
   const open=$h('#hub details.arch')?$h('#hub details.arch').open:false;
   $h('#hub').innerHTML=`<h2>Your courses</h2><p class="note">Pick a course to revise. Each keeps its own progress, synced to your account, and all of them share one engine.</p>`+
    (up.length?`<div class="cgrid">${up.map(c=>card(c,next)).join('')}</div>`:'<p class="note">No upcoming exams.</p>')+
-   (old.length?`<details class="arch"${open?' open':''} style="margin-top:28px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><h3 class="sec" style="margin:0"><span class="chev" aria-hidden="true">${open?'▾':'▸'}</span> Archived · ${old.length} past ${old.length>1?'exams':'exam'}</h3></summary><p class="note">Exams that have already happened move here automatically. Their progress is kept and they still open.</p><div class="cgrid">${old.map(c=>card(c,null)).join('')}</div></details>`:'')}
+   (old.length?`<details class="arch"${open?' open':''} style="margin-top:28px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><h3 class="sec" style="margin:0"><span class="chev" aria-hidden="true">${open?'▾':'▸'}</span> Archived · ${old.length} past ${old.length>1?'exams':'exam'}</h3></summary><p class="note">Exams that have already happened move here automatically. Their progress is kept and they still open.</p><div class="cgrid">${old.map(c=>card(c,null)).join('')}</div></details>`:'')+`<p style="margin-top:28px"><button class="btn ghost" id="hubnew">What's new</button></p>`}
 // move a course to Archived as soon as its exam time passes, without a reload
 setInterval(()=>{const v=$h('#v-courses');if(v&&!v.hidden)render()},60000);
 function load(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(src);document.body.appendChild(s)})}
@@ -37,6 +37,14 @@ function open(id){if(loaded===id){location.hash='learn';return}
   ls.set(PICK,id);if(!loaded){location.replace('#learn');start(id);return}
   location.hash='learn';location.reload();
   setTimeout(()=>{const n=$h('#hub .note');if(n)n.innerHTML='<b>Reload the page to open the course you picked.</b>'},1500)}
+// What's new: the list is written into index.html by build.py (CHANGELOG), or is changelog.json beside the page (phone apps). Newest first: [{v, date, notes:[…]}]
+const news=()=>typeof CHANGELOG!=='undefined'?Promise.resolve(CHANGELOG):fetch('changelog.json',{cache:'no-cache'}).then(r=>r.json()).catch(()=>[]);
+async function openNews(){const L=await news();let d=$h('#newslog');if(d)d.remove();
+  document.body.insertAdjacentHTML('beforeend',`<dialog id="newslog" style="max-width:600px;width:92vw;max-height:85vh;border:1px solid var(--line);border-radius:10px;background:var(--bg,#15171c);color:inherit;padding:18px">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">What's new</h3><button type="button" class="btn ghost" id="newsx" aria-label="Close" style="min-height:32px;padding:2px 12px">×</button></div>
+  ${L.length?L.map(e=>`<h4 style="margin:1.1em 0 .3em">${esc(e.v||e.date)}${e.v&&e.date?` <span class="note" style="font-weight:400">· ${esc(e.date)}</span>`:''}</h4><ul style="margin:0;padding-left:1.2em">${e.notes.map(n=>`<li style="margin:.25em 0">${esc(n)}</li>`).join('')}</ul>`).join(''):'<p class="note">The list of changes needs a connection the first time.</p>'}</dialog>`);
+  d=$h('#newslog');$h('#newsx').onclick=()=>d.close();d.addEventListener('close',()=>d.remove());d.showModal()}
+document.addEventListener('click',e=>{if(e.target.closest('#t-new,#hubnew'))openNews()});
 function showHub(){for(const m of document.querySelectorAll('body>main,#v-map'))m.hidden=m.id!=='v-courses';render()}
 $h('#hub').addEventListener('toggle',e=>{const c=e.target.querySelector&&e.target.querySelector('.chev');if(c)c.textContent=e.target.open?'▾':'▸'},true);
 $h('#hub').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)open(b.dataset.c)});
@@ -51,5 +59,5 @@ $h('#theme').addEventListener('click',()=>{if(loaded)return;const d=document.doc
 const h=location.hash.slice(1),ok=id=>byId[id]&&!byId[id].planned;
 let pick=typeof SOLO!=='undefined'?COURSES[0].id:ok(h)?h:null;if(!pick&&h!=='courses'&&ok(ls.get(PICK)))pick=ls.get(PICK);
 if(pick){if(pick===h||(typeof SOLO!=='undefined'&&(!h||h==='courses')))location.replace('#learn');start(pick)}else{document.body.classList.add('hubonly');showHub()}
-return {render,open};
+return {render,open,news,esc};
 })();
