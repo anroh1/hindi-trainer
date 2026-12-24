@@ -914,6 +914,8 @@ document.addEventListener('keydown',e=>{if(e.key!=='p'&&e.key!=='P')return;if(e.
 // Part B, Talk mode: a live spoken conversation with Gemini (Live API over WebSocket, straight from the browser, with the
 //   user's own free AI Studio key kept in localStorage). After each of your turns a text model marks that line, and
 //   at the end a summary is saved in S.talk, which syncs.
+//   Speak or pick, never both: while Speak is up the options are only there to read. "Can't speak right now" brings picking back
+//   for half an hour; a blocked or missing microphone, or two answers it can't make out, does so for that question.
 // Both stay hidden when the page runs inside a frame (the claude.ai artifact), when the browser lacks the API, or (Talk)
 // until LG.talkAfter (default s3) is mastered. Nothing here changes how a question is marked unless the user speaks.
 (()=>{
@@ -926,14 +928,14 @@ const API='https://generativelanguage.googleapis.com';
 const LIVE_URL='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const GOAL_S=5*60;             // our choice: short, focused talks after a lesson
 const SLIPS=2,WORDS_N=500,AGAIN_N=8,FIX_N=2;          // slips on one lesson before its review is brought forward (one could be a mishearing); most reviews per talk
-const KEYK='vx-gemini',BADK='vx-sr-bad';
+const KEYK='vx-gemini',BADK='vx-sr-bad',MUTEK='vx-mute',MUTE_MS=30*6e4;
 const dev=k=>{try{return localStorage.getItem('vx-dev-'+k)}catch(e){return null}};  // test hooks: vx-dev-live, vx-dev-api, vx-dev-mic
 const SPEAK=LG.speak||{s2:0,s3:3000,s4:0,s5:0},AFTER=LG.talkAfter||'s3',LOCALE=LG.bcp||'gu-IN',LNAME=LG.name;
 const vesc=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const vplain=h=>{const d=document.createElement('div');d.innerHTML=String(h??'');return d.textContent.replace(/\s+/g,' ').trim()};
 document.head.insertAdjacentHTML('beforeend',`<style>
 .vxa{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 2px}.vxa .btn{min-height:44px}.vxa .btn.on{outline:2px solid var(--hi);animation:vxp 1s infinite}
-@keyframes vxp{50%{opacity:.6}}.vxsaid{margin:6px 0}.vxsaid .m{font-size:1.1em}
+@keyframes vxp{50%{opacity:.6}}.vxlock .opt{pointer-events:none;border-style:dashed}.vxlock [data-a=check],.vxlock [data-a=rcheck],.vxlock [data-a=xcheck],.vxlock [data-a=dcheck],.vxlock [data-a=qnext]{display:none}.vxsaid{margin:6px 0}.vxsaid .m{font-size:1.1em}
 #vxdlg{width:min(980px,96vw);max-height:94vh;border:1px solid var(--line);border-radius:12px;background:var(--bg,#15171c);color:inherit;padding:16px}
 #vxdlg::backdrop{background:#000a}#vxdlg h3{margin:.2em 0 .5em}.vxtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .vxtopics{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.vxtopics .btn.on,#vxdlg [data-vg].on{outline:2px solid var(--hi)}
@@ -950,6 +952,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 // =====================================================================================================
 const getSR=()=>window.SpeechRecognition||window.webkitSpeechRecognition;  // looked up when used, so a test can swap it
 const srBad=()=>{try{return localStorage.getItem(BADK)===LOCALE}catch(e){return false}};
+const muted=()=>{try{return Date.now()<+localStorage.getItem(MUTEK)}catch(e){return false}};
 const norm=s=>String(s??'').normalize('NFC').replace(/<[^>]*>/g,'').replace(/[\s?!.,।॥;:'"“”‘’()\-–—…​-‍]/g,'');
 function edit(a,b){a=[...a];b=[...b];let p=Array.from({length:b.length+1},(_,j)=>j);for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[b.length]}
 // Marking, in the recogniser's rank order: the first alternative that is decisive wins. Decisive = equal (after normalising)
@@ -973,34 +976,41 @@ function vxProd(){const i=document.querySelector('#run .stp.now #in0, #run #in0'
 document.addEventListener('click',e=>{const b=e.target.closest('[data-vxp]');if(!b)return;e.preventDefault();if(VXR){try{VXR.stop()}catch(_){}return}const i=document.getElementById('in0'),r=new (getSR())();VXR=r;r.lang=LOCALE;r.interimResults=true;b.classList.add('on');
   const end=()=>{VXR=null;b.classList.remove('on')};r.onresult=ev=>{i.value=[...ev.results].map(x=>x[0].transcript).join(' ').trim()};r.onend=end;r.onerror=ev=>{end();if(ev.error==='not-allowed')i.placeholder='microphone blocked: type it';if(ev.error==='language-not-supported'||ev.error==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}b.remove()}};
   setTimeout(()=>{if(VXR===r)try{r.stop()}catch(_){}},9000);try{r.start()}catch(_){end()}});
-function vxInject(){if(!getSR()||srBad())return;const c=curQ();if(!c)return;if(c.q.prod){vxProd();return}const {q,id}=c,top=baseId(id||'');if(!(top in SPEAK))return;const tg=speakTarget(q);if(!tg)return;
+function vxInject(){if(!getSR()||srBad())return;const c=curQ();if(!c)return;if(c.q.prod){vxProd();return}const {q,id}=c,top=baseId(id||'');if(!(top in SPEAK)||muted()||q._vxoff)return;const tg=speakTarget(q);if(!tg)return;
   const now=document.querySelector('#run .stp.now')||document.querySelector('#run');const qel=now&&[...now.querySelectorAll('.q')].find(e=>!e.closest('.ex,.stp.past'));if(!qel)return;
   const opts=qel.parentElement.querySelector('.opts');if(!opts||opts.parentElement.querySelector('.vxa'))return;
   const lim=SPEAK[top]||0;q._vx={tg,lim,others:q.ch.filter((_,j)=>j!==q.ans).map(vplain)};
-  opts.insertAdjacentHTML('beforebegin',`<div class="vxa"><button class="btn go" type="button" data-vx="1">🎤 Speak</button><span class="note" data-vxn>${lim?`Press, then say it in ${LNAME}. Start within ${lim/1000} seconds.`:`Press and say it in ${LNAME}, or pick below.`}</span></div>`)}
+  opts.insertAdjacentHTML('beforebegin',`<div class="vxa"><button class="btn go" type="button" data-vx="1">🎤 Speak</button><button class="btn ghost" type="button" data-vxmute="1">Can't speak right now</button><span class="note" data-vxn>${lim?`Say the right one. Start within ${lim/1000} seconds.`:'Say the right one.'}</span></div>`);
+  now.classList.add('vxlock');opts.querySelectorAll('.opt').forEach(o=>{o.disabled=true})}
+// back to picking: for this question, or (Can't speak right now) for the next half hour
+function vxPick(btn,q,msg){if(VXR){try{VXR.abort()}catch(e){}VXR=null}q._vxoff=1;const now=btn.closest('.vxlock');if(now){now.classList.remove('vxlock');now.querySelectorAll('.opts .opt').forEach(o=>{o.disabled=false})}
+  const a=btn.closest('.vxa');if(a)a.innerHTML=`<span class="note" role="status">${msg}</span>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vxmute]');if(!b)return;e.preventDefault();e.stopPropagation();const c=curQ();try{localStorage.setItem(MUTEK,Date.now()+MUTE_MS)}catch(_){}if(c)vxPick(b,c.q,'Speaking is off for 30 minutes. Pick the answer.')},true);
 let VXR=null;
 function vxListen(btn){const c=curQ();if(!c||!c.q._vx)return;const {q}=c,{tg,lim,others}=q._vx,note=btn.parentElement.querySelector('[data-vxn]');
   if(VXR){try{VXR.abort()}catch(e){}VXR=null}
   const SR=getSR();const r=new SR();VXR=r;r.lang=LOCALE;r.maxAlternatives=5;r.interimResults=true;r.continuous=false;
   const t0=performance.now();let heardAt=0,done=false,timer=0,hard=0;btn.classList.add('on');btn.textContent='🎤 Listening…';
   const stop=()=>{clearTimeout(timer);clearTimeout(hard);btn.classList.remove('on');btn.textContent='🎤 Speak again';VXR=null};
-  const finish=(alts,late)=>{if(done)return;done=true;stop();try{r.abort()}catch(e){}
-    const m=alts.length?vxMatch(alts,tg,others):{ok:false,d:0,s:''},ms=Math.round((heardAt||performance.now())-t0);
+  const finish=(alts,late)=>{if(done||q._vxoff)return;done=true;stop();try{r.abort()}catch(e){}
+    const m=alts.length?vxMatch(alts,tg,others):{ok:false,d:0,s:''};
+    if(alts.length&&!late&&!m.ok&&!m.wrong){q._vxn=(q._vxn||0)+1;if(q._vxn>1)vxPick(btn,q,"Couldn't make that out. Pick the answer.");else note.textContent=`Heard: ${m.s||'nothing clear'}. Say it again.`;return}  // none of the options: likely a mishearing, not a miss
+    const ms=Math.round((heardAt||performance.now())-t0);
     q.vo={ok:m.ok&&!late,said:m.s,late,ms,match:m.ok};
     const now=btn.closest('.stp.now')||document.querySelector('#run');
     const b=now&&now.querySelector('[data-a=check],[data-a=rcheck],[data-a=xcheck],[data-a=dcheck],[data-a=qnext]');if(b)b.click()};
   r.onspeechstart=()=>{if(!heardAt)heardAt=performance.now()};
   r.onresult=e=>{if(!heardAt)heardAt=performance.now();const res=e.results[e.results.length-1];note.textContent='Heard: '+res[0].transcript;
     if(res.isFinal)finish([...res].map(a=>a.transcript),!!(lim&&heardAt-t0>lim))};
-  r.onerror=e=>{if(done)return;const er=e.error;
-    if(er==='no-speech'||er==='aborted'){if(lim&&!heardAt){finish([],true);return}stop();note.textContent="I didn't hear anything. Press and try again, or pick an answer.";return}
-    stop();if(er==='not-allowed'){note.textContent='The microphone is blocked. Allow it for this site in your browser settings, or pick an answer.';return}
-    if(er==='language-not-supported'||er==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}btn.parentElement.remove();return}
-    note.textContent=`The speech recogniser stopped (${er}). Press to try again, or pick an answer.`};
+  r.onerror=e=>{if(done||q._vxoff)return;const er=e.error;
+    if(er==='no-speech'||er==='aborted'){if(lim&&!heardAt){finish([],true);return}stop();note.textContent="I didn't hear anything. Press and try again.";return}
+    stop();if(er==='not-allowed'){vxPick(btn,q,'The microphone is blocked for this site. Pick the answer.');return}
+    if(er==='language-not-supported'||er==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}vxPick(btn,q,'Speaking doesn\'t work in this browser. Pick the answer.');return}
+    vxPick(btn,q,'Speech recognition isn\'t working right now. Pick the answer.')};
   r.onend=()=>{if(!done&&!heardAt&&lim){finish([],true)}else if(!done)stop()};
   if(lim)timer=setTimeout(()=>{if(!heardAt)finish([],true)},lim);
   hard=setTimeout(()=>{try{r.stop()}catch(e){}},(lim||4000)+9000);
-  try{r.start()}catch(e){stop();note.textContent='Could not start the microphone.'}}
+  try{r.start()}catch(e){stop();vxPick(btn,q,'Could not start the microphone. Pick the answer.')}}
 globalThis.EXT=globalThis.EXT||{};
 {const prev=EXT.fb;EXT.fb=(q,...a)=>{const p=prev?prev(q,...a)||'':'';if(!q||!q.vo)return p;const v=q.vo;
   return p+`<div class="vxsaid">🎤 You said: <span class="m" lang="${LOCALE}">${v.said?vesc(v.said):'(nothing heard)'}</span>${v.late?` <b>· too slow</b> (over ${(q._vx&&q._vx.lim||3000)/1000} s, so it counts as a miss${v.match?' even though the words were right':''})`:v.ms?` · started after ${(v.ms/1000).toFixed(1)} s`:''}</div>`}}

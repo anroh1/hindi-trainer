@@ -32,6 +32,9 @@ const prodRe=r=>'^'+String(r).trim().split(/\s+/).map(w=>w.normalize('NFD').repl
 // the short a that writing leaves out may be typed or not (aapane / āpṇe); used only when no wrong option differs by that alone (q.sk)
 const prodSk=s=>String(s??'').trim().split(/\s+/).map(w=>prodL1(w).replace(/(?<=[a-z])a(?=[a-z])/g,'')).join('');
 function prodOk(q,raw){const n=prodNat(raw);if(!n)return false;if(prodIsLat(raw)){const l=prodLat(raw);return q.res.some(r=>new RegExp(r).test(l))||!!q.sk&&q.sk.includes(prodSk(raw))}return q.nats.includes(n)}
+// a wrong answer over several gaps with some of it right: the typed words to fix
+function prodWrong(q,raw){const w=x=>String(x??'').trim().split(/\s+/),a=w(raw),b=w(q.ans),r=w(q.rom);if(b.length<2||a.length!==b.length||r.length!==b.length)return [];
+  const w1=a.filter((x,i)=>!(prodIsLat(x)?new RegExp(prodRe(r[i])).test(prodLat(x)):prodNat(x)===prodNat(b[i])));return w1.length<a.length?w1:[]}
 // a slip in the stem with every ending right (romanised only): worth one "check the spelling", not a miss
 function prodNear(q,raw){if(!prodIsLat(raw))return false;const w=s=>String(s).trim().split(/\s+/).map(prodL1),a=w(raw),b=w(q.rom);if(a.length!==b.length)return false;
   let d=0;for(let i=0;i<a.length;i++){if(a[i]===b[i])continue;if(b[i].length<4||a[i].slice(-2)!==b[i].slice(-2)||Math.abs(a[i].length-b[i].length)>1)return false;d++}return d===1}
