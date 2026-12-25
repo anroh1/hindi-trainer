@@ -54,13 +54,13 @@ addEventListener('online',()=>resync('online'));
 setInterval(()=>{if(document.visibilityState==='visible')resync('timer')},5*60*1000);
 // ---- UI: a "Sync settings" button in the footer, and a small dialog ----
 function footer(){const f=document.querySelector('footer.conly');if(!f||f.querySelector('#gjsync'))return;
-  f.insertAdjacentHTML('beforeend',` <button type="button" class="btn ghost" id="gjsync" style="margin-left:8px;min-height:32px;padding:4px 10px">Sync settings</button>`);
+  f.insertAdjacentHTML('beforeend',` <button type="button" class="btn ghost" id="gjsync" style="margin-left:8px;min-height:44px;padding:4px 10px">Sync settings</button>`);
   f.querySelector('#gjsync').onclick=openDlg;
   if(typeof APP_VER!=='undefined')f.insertAdjacentHTML('beforeend',` <span class="note" id="gjver" style="margin-left:8px">App version ${APP_VER}</span>`)}
 // a new version has downloaded and taken over: say so, with a button to load it
 window.hnUpdateReady=function(){if(document.getElementById('gjupd'))return;
   document.body.insertAdjacentHTML('beforeend',`<div id="gjupd" role="status" style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:flex-start;width:min(560px,92vw);box-sizing:border-box;padding:10px 14px;border-radius:10px;background:#1f3a2a;border:1px solid #4caf7a;color:#e9e9ec;box-shadow:0 4px 18px rgba(0,0,0,.35);max-width:92vw">
-  <div style="flex:1;min-width:0"><div>A new version of the app is ready<span id="gjupdn"></span>.</div><div id="gjupdl"></div></div><div style="display:flex;gap:8px;flex-shrink:0"><button type="button" class="btn go" id="gjupdgo" style="min-height:32px;padding:4px 12px">Reload</button><button type="button" class="btn ghost" id="gjupdx" style="min-height:32px;padding:4px 10px">Later</button></div></div>`);
+  <div style="flex:1;min-width:0"><div>A new version of the app is ready<span id="gjupdn"></span>.</div><div id="gjupdl"></div></div><div style="display:flex;gap:8px;flex-shrink:0"><button type="button" class="btn go" id="gjupdgo" style="min-height:44px;padding:4px 12px">Reload</button><button type="button" class="btn ghost" id="gjupdx" style="min-height:44px;padding:4px 10px">Later</button></div></div>`);
   HUB.news().then(L=>{const e=L[0],n=document.getElementById('gjupdn');if(e&&n){n.textContent=` (${e.v})`;document.getElementById('gjupdl').insertAdjacentHTML('beforeend',`<ul style="margin:6px 0 0;padding-left:1.2em;font-size:.92em;max-height:40vh;overflow:auto">${e.notes.slice(0,3).map(x=>`<li>${HUB.esc(x)}</li>`).join('')}</ul>`)}});
   document.getElementById('gjupdgo').onclick=()=>location.reload();document.getElementById('gjupdx').onclick=()=>document.getElementById('gjupd').remove()};
 function openDlg(){let d=document.getElementById('gjdlg');if(d)d.remove();const c=cfg();
@@ -87,7 +87,7 @@ const _w=setInterval(()=>{if(typeof syncWarn==='function'&&typeof renderNext==='
 function patchWarn(){{const orig=syncWarn;syncWarn=function(){if(syncState!=='local')return orig();
   return on()?`<div class="fb ok" role="status"><h4>Sync is on</h4><p style="margin:.3em 0">This device couldn't reach GitHub just now. Your progress is saved here and will sync automatically when you're back online.</p></div>`
    :localStorage.getItem(CFG_KEY+'-hide')?'':`<div class="fb ok" role="status" style="position:relative"><button type="button" aria-label="Hide this" title="Hide this (Sync settings stays in the footer)" onclick="hnSync.hide()" style="position:absolute;top:6px;right:8px;background:none;border:0;color:inherit;font-size:22px;line-height:1;cursor:pointer;padding:4px 8px;min-height:0">×</button><h4 style="padding-right:28px">Sync is off on this device</h4><p style="margin:.3em 0">Progress is saved here and works with no internet. To keep your phone and laptop in step, turn on sync (once per device).</p><button type="button" class="btn go" onclick="hnSync.openDlg()">Sync settings</button><p class="note" style="margin:.5em 0 0">You can always find this later under "Sync settings" at the bottom of the page.</p></div>`};if(!cur)renderNext()}}
-document.addEventListener('DOMContentLoaded',()=>{footer();setTimeout(()=>{if(!on())syncMsg('Sync is off: progress is saved on this device only. Tap "Sync settings" to sync with your other devices.')},1500)});
+document.addEventListener('DOMContentLoaded',()=>{footer();setTimeout(()=>{if(!on()&&typeof syncMsg==='function')syncMsg('Sync is off: progress is saved on this device only. Tap "Sync settings" to sync with your other devices.')},1500)});
 // dismissing the sync-off panel is remembered on this device (turning sync on or off later doesn't bring it back)
 function hide(){localStorage.setItem(CFG_KEY+'-hide','1');if(!cur)renderNext()}
 window.hnSync={resync,cfg,openDlg,hide};

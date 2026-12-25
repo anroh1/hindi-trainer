@@ -24,7 +24,7 @@ const multi=(q,parts,steps,o={})=>({q,kind:'multi',parts,steps,show:parts.map(p=
 // Produced answers (lang.js lgProd): typed in the script or in romanised letters. Accents, vowel length and doubled letters are forgiven;
 // lgProd only makes such a question when no wrong option would then pass as the answer. Plain data only, so a paused task can be saved.
 // Hindi's everyday spellings: यहां for यहाँ, खुश for ख़ुश (the dot on क ख ग ज फ and ँ/ं are interchangeable in ordinary writing; ड़ and ढ़ are different letters)
-const dvFold=s=>s.replace(/ँ/g,'ं').replace(/([कखगजफ])़/g,'$1');
+const dvFold=s=>s.replace(/ँ/g,'ं').replace(/([कखगजफ])़/g,'$1').replace(/([ਖਗਜਫ])਼/g,'$1');
 const prodNat=s=>dvFold(String(s??'').normalize('NFC')).replace(/[\s?!.,।;:'"“”‘’()\-–—…\u200b-\u200d]/g,'');
 const prodL1=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z]/g,'').replace(/a+/g,'a').replace(/ee|ii/g,'i').replace(/oo|uu/g,'u').replace(/w/g,'v').replace(/f/g,'ph').replace(/z/g,'j').replace(/chh/g,'ch').replace(/([b-df-hj-np-tv-z])\1/g,'$1').replace(/iy(?=[aeiou])/g,'i').replace(/([au])y(?=[ie])/g,'$1');
 const prodLat=s=>String(s??'').trim().split(/\s+/).map(prodL1).join('');
