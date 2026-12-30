@@ -166,13 +166,16 @@ function mapGrid(T,STR){const I=new Map(T.map((t,i)=>[t.id,i])),so=Object.keys(S
     o(roots);K.forEach(k=>{if(k.length>1)o(k)});x=place();const c=cost(x);if(c<best-1){best=c;keep=x}}
   x=keep;
   // From there the skills settle like balls on springs: linked ones draw together, all push apart, and a skill stays above what it grows from. No rows, so it flows.
-  const n=T.length,y=D.map(d=>-d*110),sp=[];x=x.map(v=>v*.9);own.forEach((o,i)=>o.forEach(p=>sp.push([p,i,p===m[i]?.14:.003])));
-  const R=700;for(let it=0;it<R;it++){const h=1-it/R,pull=Math.min(1,h*2.5),fx=new Float64Array(n),fy=new Float64Array(n);   // the springs let go near the end, so nothing is left overlapping
-    for(const [p,i,w] of sp){const dx=x[i]-x[p],dy=y[i]-y[p],d=Math.hypot(dx,dy)||1,L=112+Math.min(K[p].length,16)*8,f=pull*w*(d-L)/d*(d>L?1:.5);fx[i]-=f*dx;fy[i]-=f*dy;fx[p]+=f*dx;fy[p]+=f*dy;
-      const up=B[i].ry+B[p].ry+32+Math.min(40,Math.abs(dx)*.12)+dy;if(up>0){fy[i]-=up*.25;fy[p]+=up*.25}}
-    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const dx=x[j]-x[i],dy=y[j]-y[i];if(dx>420||dx<-420||dy>260||dy<-260)continue;
-      const a=B[i].rx+B[j].rx+22,b=B[i].ry+B[j].ry+24,u=dx/a,v=dy/b,q=Math.hypot(u,v)||.01;if(q>2.2)continue;const f=(q<1?(1-q)*.5:0)+(2.2-q)*.03*pull,g=(u/q||(i%2?.1:-.1))*f*a,k=v/q*f*b;fx[i]-=g;fx[j]+=g;fy[i]-=k;fy[j]+=k}
-    const c=34*h+8;for(let i=0;i<n;i++){x[i]+=clampM(fx[i],c);y[i]+=clampM(fy[i],c)}}
+  const n=T.length,y=D.map(d=>-d*70),sp=[];x=x.map(v=>v*.8);own.forEach((o,i)=>o.forEach(p=>sp.push([p,i,p===m[i]?.14:.004])));
+  const R=900;for(let it=0;it<R;it++){const h=1-it/R,pull=Math.min(1,h*3),fx=new Float64Array(n),fy=new Float64Array(n);   // the springs let go near the end, so nothing is left overlapping
+    for(const [p,i,w] of sp){const dx=x[i]-x[p],dy=y[i]-y[p],d=Math.hypot(dx,dy)||1,L=80+Math.min(K[p].length,16)*7,f=pull*w*(d-L)/d*(d>L?1:.5);fx[i]-=f*dx;fy[i]-=f*dy;fx[p]+=f*dx;fy[p]+=f*dy;
+      const up=44+dy;if(up>0){fy[i]-=up*.4;fy[p]+=up*.4}}
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const dx=x[j]-x[i],dy=y[j]-y[i];if(dx>330||dx<-330||dy>190||dy<-190)continue;
+      const a=B[i].rx+B[j].rx+18,b=B[i].ry+B[j].ry+20,u=dx/a,v=dy/b,q=Math.hypot(u,v)||.01;if(q>1.7)continue;const f=(q<1?(1-q)*.5:0)+(1.7-q)*.03*pull,g=(u/q||(i%2?.1:-.1))*f*a,k=v/q*f*b;fx[i]-=g;fx[j]+=g;fy[i]-=k;fy[j]+=k}
+    // draw everything in towards the middle, the longer side more, so long chains fold into one rounded shape and don't trail off
+    const lo=a=>Math.min(...a),hi=a=>Math.max(...a),X0=lo(x),X1=hi(x),Y0=lo(y),Y1=hi(y),w=X1-X0,t=Y1-Y0,cx=(X0+X1)/2,cy=(Y0+Y1)/2,q=pull*.012,g=pull*Math.min(.02,n/9000);
+    const c=34*h+8;for(let i=0;i<n;i++){x[i]+=clampM(fx[i],c)-(x[i]-cx)*(g+(w>t*1.5?q:0));y[i]+=clampM(fy[i],c)-(y[i]-cy)*(g+(t>w*.8?q:0))}}
+  for(let it=0,hit=1;hit&&it<400;it++){hit=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const dx=x[j]-x[i],dy=y[j]-y[i],a=B[i].rx+B[j].rx+8,b=B[i].ry+B[j].ry+8;if(dx>a||dx<-a||dy>b||dy<-b)continue;const u=dx/a,v=dy/b,q=Math.hypot(u,v)||.01;if(q>=1)continue;hit=1;const f=(1-q)*.52/q;x[i]-=u*f*a;x[j]+=u*f*a;y[i]-=v*f*b;y[j]+=v*f*b}}
   let y0=1/0,y1=-1/0;T.forEach((_,i)=>{y0=Math.min(y0,y[i]-B[i].ry);y1=Math.max(y1,y[i]+B[i].ry)});
   let x0=1/0,x1=-1/0;T.forEach((_,i)=>{x0=Math.min(x0,x[i]-B[i].rx);x1=Math.max(x1,x[i]+B[i].rx)});
   const l=T.map((_,i)=>{let b=-1,c=420;for(const p of own[i])if(p!==m[i]&&y[p]-y[i]>30){const k=Math.hypot(x[p]-x[i],y[p]-y[i]);if(k<c){c=k;b=p}}return b});
