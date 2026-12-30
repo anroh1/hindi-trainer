@@ -38,15 +38,17 @@ const lgMet=(x,pool)=>{if(pool.some(l=>l[0]===x))return true;try{return T.some(t
 // taught in a finished lesson or known from Anki. [word, meaning] has to be taught with that meaning; a bare word (or shown=true) only has to have been shown.
 // Fewer than `min` left: words from the learner's finished word lessons top it up; still too few (or no learner, as in the tests): the list as it is.
 let LG_SH={k:null};
-function lgShownSet(){const L=T.filter(t=>learned(t.id)),k=L.map(t=>t.id).join();if(LG_SH.k===k)return LG_SH;const s=new Set;
+let LG_HOLD=false;   // on while one list is being filtered: nothing can be learned meanwhile, so the key isn't rebuilt for every word
+const lgHold=f=>{if(LG_HOLD)return f();lgShownSet();LG_HOLD=true;try{return f()}finally{LG_HOLD=false}};
+function lgShownSet(){if(LG_HOLD)return LG_SH;const L=T.filter(t=>learned(t.id)),k=L.map(t=>t.id).join();if(LG_SH.k===k)return LG_SH;const s=new Set;
   for(const t of L)for(const p of t.kp)for(const i of kpItems(p)||[]){const w=Array.isArray(i)?i[0]:i;if(typeof w==='string')s.add(w.normalize('NFC'))}
   return LG_SH={k,s,L}}
 function lgTaught(x,shown){const w=(Array.isArray(x)?x[0]:x).normalize('NFC'),m=Array.isArray(x)?x[1]:null,src=lgSources().get(w)||[],ext=n=>typeof LG_EXT==='function'&&LG_EXT(w,n);
   if(src.some(([v,n])=>learned(v)&&(m==null||shown||lgSame(m,n))))return true;if((shown||m==null)&&lgShownSet().s.has(w))return true;return m!=null?ext(m):src.some(([,n])=>ext(n))}
-function lgMine(pool,min=8,shown=false){let k;try{k=pool.filter(x=>lgTaught(x,shown));if(k.length>=min)return k;
+function lgMine(pool,min=8,shown=false){let k;try{k=lgHold(()=>pool.filter(x=>lgTaught(x,shown)));if(k.length>=min)return k;
     if(Array.isArray(pool[0])&&!shown){const has=new Set(k.map(x=>x[0]));for(const [w,r] of lgSources()){const y=r.find(([v])=>learned(v));if(y&&!has.has(w)&&!/\s/.test(w)){has.add(w);k.push([w,y[1]])}}}
   }catch(e){return pool}return k.length>=min?k:pool}
-const lgEnough=(pool,min=8,shown=false)=>{try{return pool.filter(x=>lgTaught(x,shown)).length>=min||lgMine(pool,min,shown)!==pool}catch(e){return true}};
+const lgEnough=(pool,min=8,shown=false)=>{try{return lgHold(()=>pool.filter(x=>lgTaught(x,shown))).length>=min||lgMine(pool,min,shown)!==pool}catch(e){return true}};
 // A lesson turns a picked answer into a typed one only when every word of it, and of what stays on show, has been on screen: in this lesson so far, or in a finished
 // lesson's explanations and lists (27 Dec 2026). Until then the sentence stays multiple choice, and that is what shows it. Another ending of a shown word counts as shown.
 // Reviews are not checked: their lesson is finished. Japanese has no word list in this script, so nothing is held back there.
@@ -202,8 +204,9 @@ function lgProdMk(q,a,W,gap,cue){const A=a.join(' '),n=gap.filter(Boolean).lengt
 // a word, learned elsewhere and not overdue for review there. Sources: other word lessons, and the lessons that teach words themselves (LG.wordLessons).
 const LG_SMALL=new Set('to the an of in on at by for from with and or as is are am was were be not it he she they we you will'.split(' ')),lgTk=m=>(String(m).toLowerCase().match(/[a-z']{2,}/g)||[]).filter(w=>!LG_SMALL.has(w));
 const lgSame=(a,b)=>{const x=lgTk(a),y=new Set(lgTk(b));return x.length&&y.size?x.some(w=>y.has(w)):a===b};
-let LG_SRC=null;
-function lgSources(){if(LG_SRC)return LG_SRC;LG_SRC=new Map;const re=LG.wordLessons||/^r3[a-z](_|$)/;
+// Rebuilt whenever lessons have been added: start-up samples questions before the word lessons exist, and a list kept from then held a tenth of the words (30 Dec 2026).
+let LG_SRC=null,LG_SRCN=-1;
+function lgSources(){if(LG_SRC&&LG_SRCN===T.length)return LG_SRC;LG_SRC=new Map;LG_SRCN=T.length;const re=LG.wordLessons||/^r3[a-z](_|$)/;
   for(const t of T)if(t.vocab||re.test(t.id))for(const r of t.vocab?t.kp[0].items:t.kp.flatMap(k=>k.items||[]))if(Array.isArray(r)&&typeof r[1]==='string'){const k=r[0].normalize('NFC');if(!LG_SRC.has(k))LG_SRC.set(k,[]);LG_SRC.get(k).push([t.id,r[1]])}
   return LG_SRC}
 // for each word of a word lesson: the lesson it is already known from, '@ext' (known outside the app: LG_EXT, e.g. from Anki), or null
@@ -2171,7 +2174,7 @@ const mnPos=i=>Math.max(0,...i.need.flatMap(n=>n.split(/[\/+]/)).filter(x=>TOP[x
 const mnUsed=()=>{const m=new Map;for(const r of S.mon||[])for(const id of r.it||[])m.set(id,Math.max(m.get(id)||0,r.t));return m};
 const mnLast=()=>(S.mon||[]).reduce((a,r)=>!a||r.t>a.t?r:a,null);
 // the sentences for a new check: unused ones; used ones come back (longest ago first) only when the whole bank has been used up
-function mnPool(){const u=mnUsed(),O=mnAll().filter(mnOpen),F=O.filter(i=>!u.has(i.id));if(F.length>=3*MN_MIN||mnAll().some(i=>!u.has(i.id)&&!mnOpen(i)))return F;
+function mnPool(){const u=mnUsed(),open=()=>mnAll().filter(mnOpen),O=typeof lgHold==='function'?lgHold(open):open(),F=O.filter(i=>!u.has(i.id));if(F.length>=3*MN_MIN||mnAll().some(i=>!u.has(i.id)&&!O.includes(i)))return F;
   return [...F,...O.filter(i=>u.has(i.id)).sort((a,b)=>u.get(a.id)-u.get(b.id)).slice(0,3*MN_N-F.length)]}
 function mnReady(){const l=mnLast();return !(l&&Date.now()-l.t<MN_DAYS*DAY)&&mnPool().length>=3*MN_MIN}
 const mnMins=()=>{const P=mnPool();return P.filter(mnHas).length>=MN_MIN?10:7};   // no listening part until enough of its clips are recorded
