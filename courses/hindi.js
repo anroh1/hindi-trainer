@@ -1053,8 +1053,9 @@ let VXR=null;
 function vxListen(btn){const c=curQ();if(!c||!c.q._vx)return;const {q}=c,{tg,lim,others}=q._vx,note=btn.parentElement.querySelector('[data-vxn]');
   if(VXR){try{VXR.abort()}catch(e){}VXR=null}
   const SR=getSR();const r=new SR();VXR=r;r.lang=LOCALE;r.maxAlternatives=5;r.interimResults=true;r.continuous=false;
-  if(typeof lgStop==='function')lgStop();let t0=performance.now(),heardAt=0,done=false,timer=0,hard=0;btn.classList.add('on');btn.textContent='🎤 Listening…';
+  if(typeof lgStop==='function')lgStop();let t0=performance.now(),heardAt=0,got=null,done=false,timer=0,hard=0;btn.classList.add('on');btn.textContent='🎤 Listening…';
   const stop=()=>{clearTimeout(timer);clearTimeout(hard);btn.classList.remove('on');btn.textContent='🎤 Speak again';VXR=null};
+  const cut=()=>{done=true;clearTimeout(timer);clearTimeout(hard);if(VXR===r||!VXR)stop()};   // a newer recogniser keeps its button
   const finish=(alts,late)=>{if(done||q._vxoff)return;done=true;stop();try{r.abort()}catch(e){}
     const m=alts.length?vxMatch(alts,tg,others):{ok:false,d:0,s:''};
     if(alts.length&&!late&&!m.ok&&!m.wrong){q._vxn=(q._vxn||0)+1;if(q._vxn>1)vxPick(btn,q,"Couldn't make that out. Pick the answer.");else note.textContent=`Heard: ${m.s||'nothing clear'}. Say it again.`;return}  // none of the options: likely a mishearing, not a miss
@@ -1063,14 +1064,15 @@ function vxListen(btn){const c=curQ();if(!c||!c.q._vx)return;const {q}=c,{tg,lim
     const now=btn.closest('.stp.now')||document.querySelector('#run');
     const b=now&&now.querySelector('[data-a=check],[data-a=rcheck],[data-a=xcheck],[data-a=dcheck],[data-a=qnext]');if(b)b.click()};
   r.onspeechstart=()=>{if(!heardAt)heardAt=performance.now()};
-  r.onresult=e=>{if(!heardAt)heardAt=performance.now();const res=e.results[e.results.length-1];note.textContent='Heard: '+res[0].transcript;
-    if(res.isFinal)finish([...res].map(a=>a.transcript),!!(lim&&heardAt-t0>lim))};
+  r.onresult=e=>{if(!heardAt)heardAt=performance.now();const res=e.results[e.results.length-1];note.textContent='Heard: '+res[0].transcript;got=[...res].map(a=>a.transcript);
+    if(res.isFinal)finish(got,!!(lim&&heardAt-t0>lim))};
   r.onerror=e=>{if(done||q._vxoff)return;const er=e.error;
-    if(er==='no-speech'||er==='aborted'){if(lim&&!heardAt){finish([],true);return}stop();note.textContent="I didn't hear anything. Press and try again.";return}
+    if(er==='aborted'||document.hidden){cut();return}   // a second tap, a call, or leaving the app: never a miss
+    if(er==='no-speech'){if(lim&&!heardAt){finish([],true);return}stop();note.textContent="I didn't hear anything. Press and try again.";return}
     stop();if(er==='not-allowed'){vxPick(btn,q,'The microphone is blocked for this site. Pick the answer.');return}
     if(er==='language-not-supported'||er==='service-not-allowed'){try{localStorage.setItem(BADK,LOCALE)}catch(_){}vxPick(btn,q,'Speaking doesn\'t work in this browser. Pick the answer.');return}
     vxPick(btn,q,'Speech recognition isn\'t working right now. Pick the answer.')};
-  r.onend=()=>{if(!done&&!heardAt&&lim){finish([],true)}else if(!done)stop()};
+  r.onend=()=>{if(done||q._vxoff)return;if(document.hidden){cut();return}if(got)finish(got,!!(lim&&heardAt-t0>lim));else if(!heardAt&&lim)finish([],true);else stop()};   // some phones stop without ever sending a final result
   // the clock starts once the microphone is on, not while the browser is still asking for it
   r.onstart=()=>{t0=performance.now();if(lim)timer=setTimeout(()=>{if(!heardAt)finish([],true)},lim);hard=setTimeout(()=>{try{r.stop()}catch(e){}},(lim||4000)+9000)};
   try{r.start()}catch(e){stop();vxPick(btn,q,'Could not start the microphone. Pick the answer.')}}
@@ -1200,6 +1202,8 @@ async function talkStart(){const c=kcfg();if(!c.key||!unlocked())return homePane
   SES=s;sessPanel();try{await audioUp(s)}catch(e){for(const a of [s.ac,s.out])try{a&&a.close()}catch(_){}if(!s.live)return;s.live=false;SES=null;return homePanel(`Couldn't start the microphone: ${vesc(e.message)}. Allow microphone access for this site and try again.`)}
   if(!s.live)return;
   const K=known();s.sys=sysPrompt(s.topic,K);s.again=!!(TK.again&&TK.again.topic===s.topic);s.known=K.words;s.clock=setInterval(()=>{if(s.ready){s.secs++;clock()}},1000);connect(s)}
+// a phone pauses the sound when you leave the app, and sometimes ends the microphone for good
+document.addEventListener('visibilitychange',()=>{const s=SES;if(document.hidden||!s||!s.live)return;if(s.stream&&s.stream.getTracks().some(t=>t.readyState==='ended'))return talkEnd('mic');for(const a of [s.ac,s.out])if(a&&a.state!=='running')a.resume().catch(()=>{})});
 function connect(s,withLang=true){const c=kcfg();s.ready=false;status('Connecting…');
   const w=new WebSocket(`${dev('live')||LIVE_URL}?key=${encodeURIComponent(c.key)}`);s.ws=w;s.withLang=withLang;
   const setup={model:'models/'+(c.live||LIVE_MODEL),generationConfig:{responseModalities:['AUDIO'],...(withLang?{speechConfig:{languageCode:LOCALE}}:{})},
@@ -1266,7 +1270,7 @@ async function talkEnd(why,detail=''){const s=SES;if(!s||!s.live)return;s.live=f
   const qs=s.lines.filter(l=>l.who==='ai'&&!l.cut&&l.text.trim()).slice(0,AGAIN_N).map(l=>l.text.trim());TK.again=!s.again&&qs.length>=3?{topic:s.topic,qs}:null;
   if(SES!==s)return;SES=null;sumPanel(rec,why,detail,s.secs<20)}
 function sumPanel(r,why,detail,short){const d=dlg(),top=Object.entries(r.errs).sort((a,b)=>b[1]-a[1]).slice(0,4);
-  detail=String(detail).trim().replace(/\.+$/,'');const msg={quota:`The free-tier limit was reached (${vesc(detail.trim())}). Try again later or tomorrow.`,key:`Google refused the key: ${vesc(detail.trim())}. Check it under <b>API key</b>.`,dropped:`The connection to Google dropped and didn't come back${detail.trim()?` (${vesc(detail.trim())})`:''}. What you said up to then is saved below.`}[why]||'';
+  detail=String(detail).trim().replace(/\.+$/,'');const msg={quota:`The free-tier limit was reached (${vesc(detail.trim())}). Try again later or tomorrow.`,key:`Google refused the key: ${vesc(detail.trim())}. Check it under <b>API key</b>.`,dropped:`The connection to Google dropped and didn't come back${detail.trim()?` (${vesc(detail.trim())})`:''}. What you said up to then is saved below.`,mic:'The phone turned the microphone off while the app was in the background. What you said up to then is saved below.'}[why]||'';
   d.innerHTML=`<div class="vxtop"><h3>Session summary</h3><button class="btn ghost" data-vk="close">Close</button></div>${msg?`<div class="fb no vxmsg">${msg}</div>`:''}
   <table class="vxsum"><tr><td>Time</td><td><b>${r.min} min</b>${r.min*60>=GOAL_S?' 🎉 5-minute goal reached':` of the 5-minute goal`}</td></tr><tr><td>You spoke</td><td>${r.spoke} min</td></tr><tr><td>Your turns in ${LNAME}</td><td>${r.guPct}% of ${r.turns}</td></tr>
   <tr><td>Most common slips</td><td>${top.length?top.map(([e,n])=>`${vesc(e)} (${n})`).join(', '):'none marked'}</td></tr><tr><td>New words you met</td><td lang="${LOCALE}">${r.words.length?r.words.map(vesc).join(', '):'none'}</td></tr></table>
@@ -1299,7 +1303,7 @@ function talkClick(e){const t=e.target.closest('[data-vk],[data-vtopic],[data-vg
   if(k==='testkey'){testKey(kcfg().key);return}
   if(k==='delkey'){localStorage.removeItem(KEYK);keyPanel('Removed from this device.');return}}
 // test hooks (used by the local mock server): VXT.say() plays the fake mic clip once
-globalThis.VXT={get s(){return SES},say(){const s=SES;if(!s||!s.fakeBuf)return false;const n=s.ac.createBufferSource();n.buffer=s.fakeBuf;n.connect(s.fakeGain);n.start();return true},sysPrompt,known,focus,warm:warmKnown};
+globalThis.VXT={get s(){return SES},set s(v){SES=v},say(){const s=SES;if(!s||!s.fakeBuf)return false;const n=s.ac.createBufferSource();n.buffer=s.fakeBuf;n.connect(s.fakeGain);n.start();return true},sysPrompt,known,focus,warm:warmKnown};
 })();
 
 // read/scripts.js: the script layer of the reading-speed trainer (Practice hub → Reading → Reading speed).
@@ -2045,8 +2049,11 @@ function stTell(){const st=S.st||{};return stAll().filter(s=>st[s.id]&&stDay(st[
 // prompts for it, in story order: a short piece (four words at most, our choice) of each line a question turned on, unless the story brings its own (keys)
 function stKeys(s){if(s.keys)return s.keys;const cut=t=>{const p=t.split(/[,.?!।॥;:、。！？…"“”]+/).map(x=>x.trim()).filter(Boolean).map(x=>x.split(/\s+/)).sort((a,b)=>b.length-a.length)[0]||[];let w=p.slice(-4);while(p.length>4&&w.length>2&&[...w[0]].length<3)w=w.slice(1);return w.length>1?w.join(' '):''};   // a cut never starts on a stray particle
   return [...new Set([...new Set(s.qs.map(q=>q.at))].filter(i=>i>=0).sort((a,b)=>a-b).map(i=>cut(s.lines[i][1])).filter(Boolean))].slice(0,6)}
+// a story left part-way keeps its place on this device for 7 days, like a lesson (one story at a time; dropped after a reset)
+const stPK=()=>KEY+'-story';
+function stHeld(){try{const x=JSON.parse(localStorage.getItem(stPK())||'null');return x&&x.t>Math.max(S.reset||0,Date.now()-7*864e5)&&stAll().some(s=>s.id===x.id)?x:null}catch(e){return null}}
 // the next story to offer: open, not heard yet, its focus learned or reviewed most recently
-function stNext(){const st=S.st||{};return stAll().filter(s=>!st[s.id]&&stOpen(s)).sort((a,b)=>stFresh(b)-stFresh(a))[0]||null}
+function stNext(){const st=S.st||{},h=stHeld();if(h&&!st[h.id])return stAll().find(s=>s.id===h.id);return stAll().filter(s=>!st[s.id]&&stOpen(s)).sort((a,b)=>stFresh(b)-stFresh(a))[0]||null}
 (()=>{
 if(typeof document==='undefined'||!document.head)return;
 const esc=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -2083,9 +2090,15 @@ function open(id,tell){const s=stAll().find(x=>x.id===id);if(!s)return;if(typeof
 // question order: the gist first when everything was heard, last when the questions come along the way
 const order=()=>{const g={...c.s.gist,at:-1},q=[...c.s.qs].sort((a,b)=>a.at-b.at);return c.mode==='go'?[...q,g]:[g,...q]};
 const Q=()=>c.qs[c.k];
+function keep(){if(!c||c.tell||!c.qs.length||!['listen','ready','ask'].includes(c.ph))return;const on=c.ph==='listen'&&c.q&&!c.done;   // hearing it again in the middle of a question: back to the question
+  try{localStorage.setItem(stPK(),JSON.stringify({id:c.s.id,t:Date.now(),mode:c.mode,k:c.k,ok:c.ok,res:c.res,pos:on&&c.back!=null?c.back:c.pos,rate:c.rate,ph:on?'ask':c.ph,done:!!c.done,w1:c.w1||null}))}catch(e){}}
+function carry(x){c.mode=x.mode;c.qs=order();for(const k of ['k','ok','res','pos','rate'])c[k]=x[k];if(c.k>=c.qs.length)return listen(0);
+  if(x.ph==='ready'){c.ph='ready';draw()}else if(x.ph==='listen')listen(Math.max(0,c.pos));else if(x.done){c.q=Q();c.done=true;next()}else{ask();if(x.w1){c.w1=x.w1;draw()}}}
+function next(){stop();if(c.k+1>=c.qs.length){finish();return}const n=c.qs[c.k+1];if(c.mode==='go'&&c.pos<c.s.lines.length-1&&(n.at>c.pos||n.at<0)){c.q=null;listen(c.pos+1)}else{c.k++;ask()}}
 function ask(){const q=Q();c.ph='ask';c.done=false;c.pick=null;c.w1=null;c.q=q;c.ch=shuf([q.a,...q.w]);draw()}
+const held=()=>{const x=stHeld();return x&&x.id===c.s.id};
 function draw(foc='.stgo'){const s=c.s,top=`<div class="sttop"><span class="note">${c.ph==='ask'?`${c.k+1} of ${c.qs.length}`:'Story'}</span><button type="button" class="btn ghost" data-st="close">Close</button></div>`;let h='';
-  if(c.ph==='intro')h=`<h3>${LG.sc(esc(s.t))}</h3><p>${esc(s.en)}</p>${s.new&&s.new.length?`<table class="stw">${s.new.map(([w,m])=>`<tr><td style="font-size:1.25em">${LG.sc(esc(w))}</td><td class="note">${esc(LG.rom?LG.rom(w):'')}</td><td>${esc(m)}</td></tr>`).join('')}</table>`:''}${['end','go'].sort((a,b)=>(a===md())?-1:(b===md())?1:0).map((m,i)=>`<button type="button" class="btn ${i?'ghost':'go'} stgo" data-st="mode" data-m="${m}">▶ ${m==='end'?'Questions at the end':'Questions as you go'}</button>`).join('')}`;
+  if(c.ph==='intro')h=`<h3>${LG.sc(esc(s.t))}</h3><p>${esc(s.en)}</p>${s.new&&s.new.length?`<table class="stw">${s.new.map(([w,m])=>`<tr><td style="font-size:1.25em">${LG.sc(esc(w))}</td><td class="note">${esc(LG.rom?LG.rom(w):'')}</td><td>${esc(m)}</td></tr>`).join('')}</table>`:''}${held()?'<button type="button" class="btn go stgo" data-st="carry">Carry on</button>':''}${['end','go'].sort((a,b)=>(a===md())?-1:(b===md())?1:0).map((m,i)=>`<button type="button" class="btn ${i||held()?'ghost':'go'} stgo" data-st="mode" data-m="${m}">▶ ${m==='end'?'Questions at the end':'Questions as you go'}</button>`).join('')}`;
   else if(c.ph==='again')h=`<h3>${LG.sc(esc(s.t))}</h3><p>${esc(s.en)}</p><button type="button" class="btn go stgo" data-st="listen">▶ Listen</button><button type="button" class="btn ghost stgo" data-st="read">Read</button>`;
   else if(c.ph==='tell')h=`<h3>Retell it in your own words</h3><div class="stkey">${stKeys(s).map(k=>`<span>${LG.sc(esc(k))}</span>`).join('')}</div><textarea id="sttx" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false" lang="${LG.bcp}" aria-label="Your version">${esc(c.tx)}</textarea><div class="row">${globalThis.vxTell&&vxTell()?'<button type="button" class="btn" data-st="mic" aria-label="Say it" aria-pressed="false">🎤</button>':''}<button type="button" class="btn ghost" data-st="listen">▶ Listen again</button></div><button type="button" class="btn go stgo" data-st="compare">Compare</button>`;
   else if(c.ph==='listen')h=`<div class="stplay"><div class="stwho" aria-live="off"></div><div class="stdots" aria-hidden="true">${s.lines.map(()=>'<i></i>').join('')}</div><div class="row" style="justify-content:center"><button type="button" class="btn ghost" data-st="back">Back a line</button><button type="button" class="btn" data-st="pause">Pause</button><button type="button" class="btn ghost" data-st="slow" aria-pressed="${c.rate<1}">${c.rate<1?'Normal speed':'Slower'}</button></div><p class="note" id="stbad" role="status"></p></div>`;
@@ -2093,13 +2106,13 @@ function draw(foc='.stgo'){const s=c.s,top=`<div class="sttop"><span class="note
   else if(c.ph==='ask'){const q=c.q;h=`<h3 tabindex="-1">${esc(q.q)}</h3><div class="opts">${c.ch.map((x,j)=>`<button type="button" class="opt${c.done?x===q.a?' ok':x===c.pick||x===c.w1?' no':'':x===c.w1?' no':''}" data-st="opt" data-j="${j}" ${c.done||x===c.w1?'disabled':''}><kbd>${j+1}</kbd>${esc(x)}</button>`).join('')}</div>`+
     (c.done?`<div class="fb ${c.pick===q.a&&!c.w1?'ok':'no'}" role="status"><h4>${c.pick!==q.a?'Not quite':c.w1?'Right, second try':'Right'}</h4>${q.at>=0?line(q.at,{en:1}):''}<div>${esc(q.why)}</div></div><button type="button" class="btn go stgo" data-st="next">${c.k+1>=c.qs.length?'Read along':c.mode==='go'&&c.qs[c.k+1].at>c.pos||c.mode==='go'&&c.pos<s.lines.length-1&&c.qs[c.k+1].at<0?'Carry on':'Next'}</button>`:`<button type="button" class="btn ghost" data-st="listen">▶ Listen again</button>`)}
   else if(c.ph==='text'){const miss=new Set(c.res.filter(r=>!r.ok&&r.at>=0).map(r=>r.at));h=`${c.tell?c.told?`<h3>Your version</h3><p class="stme">${esc(c.tx)||'🗣'}</p><h3>The story</h3>`:`<h3>${LG.sc(esc(s.t))}</h3>`:`<h3>${c.ok} of ${s.qs.length+1} right</h3>`}<div class="row"><button type="button" class="btn" data-st="all">▶ Play all</button><button type="button" class="btn ghost" data-st="en" aria-pressed="${c.en}">${c.en?'Hide English':'Show English'}</button></div><div style="margin-top:12px">${s.lines.map((_,i)=>line(i,{key:miss.has(i)})).join('')}</div><button type="button" class="btn go stgo" data-st="${c.tell&&!c.told?'tell':'close'}">${c.tell&&!c.told?'Retell':'Done'}</button>`}
-  D.innerHTML=top+h;D.scrollTop=0;const f=D.querySelector(c.ph==='ask'&&!c.done?'h3':foc);if(f)f.focus({preventScroll:true})}
+  D.innerHTML=top+h;D.scrollTop=0;const f=D.querySelector(c.ph==='ask'&&!c.done?'h3':foc);if(f)f.focus({preventScroll:true});keep()}
 function listen(from=0){if(c.ph!=='listen'){c.ph='listen';draw('[data-st=pause]')}const bt=D.querySelector('[data-st=pause]');bt.textContent='Pause';c.on=true;
   const last=c.s.lines.length-1,nx=c.mode==='go'?c.qs[c.k+1]:null,to=c.back!=null?c.back:nx&&nx.at>=0?Math.max(from,nx.at):last;
-  play(from,to,i=>{c.pos=i;D.querySelector('.stwho').textContent=who(i);D.querySelectorAll('.stdots i').forEach((x,j)=>x.classList.toggle('on',j<=i))},
+  play(from,to,i=>{c.pos=i;keep();D.querySelector('.stwho').textContent=who(i);D.querySelectorAll('.stdots i').forEach((x,j)=>x.classList.toggle('on',j<=i))},
     ()=>{c.on=false;c.back=null;if(c.q&&!c.done){c.ph='ask';draw()}else if(c.mode==='go'){c.k++;ask()}else{c.ph='ready';draw()}},
     ()=>{c.on=false;bt.textContent='Play';D.querySelector('#stbad').textContent="This clip didn't play. Check your connection, then press Play."})}
-function finish(){const t=S.st=S.st||{},o=t[c.s.id],tot=c.s.qs.length+1;t[c.s.id]={t:Date.now(),n:(o?.n||0)+1,ok:Math.max(o?.ok||0,c.ok),tot,m:c.mode,...(o?.rt?{rt:o.rt}:{})};
+function finish(){try{localStorage.removeItem(stPK())}catch(e){}const t=S.st=S.st||{},o=t[c.s.id],tot=c.s.qs.length+1;t[c.s.id]={t:Date.now(),n:(o?.n||0)+1,ok:Math.max(o?.ok||0,c.ok),tot,m:c.mode,...(o?.rt?{rt:o.rt}:{})};
   if(!o)addLog('story',c.s.id,c.ok,ST_XP);save();if(typeof header==='function')header();c.q=null;c.ph='text';draw()}
 // speak into the box: the device's own recognition, one phrase after another until the button is tapped again or nothing more is said. The text can be edited
 function mic(b){if(MR){micOff();return}const SR=globalThis.vxTell&&vxTell(),t=D.querySelector('#sttx');if(!SR||!t)return;stop();
@@ -2122,13 +2135,14 @@ function click(e){const b=e.target.closest('[data-st]');if(!b||!c)return;const a
   if(a==='ask'){stop();c.k++;ask();return}
   if(a==='opt'){if(c.done)return;stop();const x=c.ch[+b.dataset.j];if(x===c.w1)return;if(x!==c.q.a&&!c.w1&&c.q.at>=0){c.w1=x;draw();play(c.q.at,c.q.at);return}   // a miss: hear the line that settles it, then one more go (only the first answer counts)
     c.pick=x;c.done=true;const ok=x===c.q.a&&!c.w1;if(ok)c.ok++;c.res.push({ok,at:c.q.at});draw();return}
-  if(a==='next'){stop();if(c.k+1>=c.qs.length){finish();return}const n=c.qs[c.k+1];if(c.mode==='go'&&c.pos<c.s.lines.length-1&&(n.at>c.pos||n.at<0)){c.q=null;listen(c.pos+1)}else{c.k++;ask()}return}
+  if(a==='next'){next();return}
+  if(a==='carry'){const x=stHeld();if(x&&x.id===c.s.id)carry(x);return}
   if(a==='word'){const g=b.closest('.sx').querySelector('.stg');D.querySelectorAll('.stg').forEach(x=>{if(x!==g)x.textContent=''});const h=`${b.dataset.w} · ${wd(b.dataset.w)}`;g.textContent=g.textContent===h?'':h;return}
   if(a==='line'){const i=+b.dataset.i,al=D.querySelector('[data-st=all]');c.on=false;if(al)al.textContent='▶ Play all';mark(i);play(i,i,null,()=>mark(-1),()=>mark(-1));return}
   if(a==='all'){if(c.on){stop();c.on=false;mark(-1);b.textContent='▶ Play all';return}c.on=true;b.textContent='Stop';const off=()=>{c.on=false;mark(-1);b.textContent='▶ Play all'};play(0,c.s.lines.length-1,mark,off,off);return}
   if(a==='en'){c.en=!c.en;b.textContent=c.en?'Hide English':'Show English';b.setAttribute('aria-pressed',c.en);D.querySelectorAll('.stln .sx>.note:last-child').forEach(x=>x.hidden=!c.en)}}
 function mark(i){if(D)D.querySelectorAll('.stln').forEach(x=>x.classList.toggle('now',+x.dataset.l===i))}
-const card=(s,n)=>{const r=(S.st||{})[s.id];return `<button class="task" data-story="${s.id}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">👂</span>Story</span><span class="tx">${r?`${r.ok}/${r.tot}`:n?ST_XP+' XP':'new'}</span></span><span class="tname">${esc(s.en)}${s.long?' · full story':''}</span></button>`};
+const card=(s,n)=>{const r=(S.st||{})[s.id];return `<button class="task" data-story="${s.id}"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">👂</span>Story</span><span class="tx">${r?`${r.ok}/${r.tot}`:stHeld()?.id===s.id?'Carry on':n?ST_XP+' XP':'new'}</span></span><span class="tname">${esc(s.en)}${s.long?' · full story':''}</span></button>`};
 EXT.optional=(prev=>(...a)=>{const s=typeof NT!=='undefined'&&NT&&NT.type==='quiz'?null:stNext();const r=s||typeof NT!=='undefined'&&NT&&NT.type==='quiz'?null:stTell();return (s?card(s,1):r?tellCard(r):'')+(prev?prev(...a)||'':'')})(EXT.optional);
 const tellCard=s=>`<button class="task" data-story="${s.id}" data-tell="1"><span class="th"><span class="tt"><span class="ic" aria-hidden="true">🗣</span>Retell</span></span><span class="tname">${esc(s.en)}</span></button>`;
 // the next closed story and the lessons it waits for, so stories can be found before the first one opens
