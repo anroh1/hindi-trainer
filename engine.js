@@ -702,7 +702,9 @@ function covPips(c,k){if(TOP[c.id].vocab){const w=wordOpen(c,k),d=w.filter((v,i)
 // meanwhile, or if an update changed the lesson's parts. LP_MAX lessons are kept, the newest.
 const LP_KEY=KEY+'-open',LP_DAYS=7,LP_MAX=3,lpSig=id=>TOP[id].kp.map(k=>k.n+(kpItems(k)||[]).length+'/'+kpNeed(k)).join('|');
 const lpAll=()=>{try{return JSON.parse(localStorage.getItem(LP_KEY)||'{}')||{}}catch(e){return {}}},lpPut=o=>{try{Object.keys(o).length?localStorage.setItem(LP_KEY,JSON.stringify(o)):localStorage.removeItem(LP_KEY)}catch(e){}};
-const lpOk=(id,x)=>!!(TOP[id]&&x&&x.c&&Date.now()-x.at<LP_DAYS*DAY&&x.at>(S.reset||0)&&x.sg===lpSig(id)&&!!x.ln===learned(id)&&!((S.t[id]?.failAt||0)>x.at)&&!((S.t[id]?.demoted||0)>x.at));
+// a course that splits questions in a lesson lists them in LP_MOVE {id:{from:old lpSig,k:{part:[[new questions of old one 0],…]}}}, so a half-done lesson carries over
+const lpMoved=(id,x)=>{const m=typeof LP_MOVE!=='undefined'&&LP_MOVE[id],c=x.c;if(!m||x.sg!==m.from)return false;const M=m.k[c.k];if(M){if(c.cov){const o=c.cov;c.cov=[];M.forEach((a,i)=>a.forEach(j=>c.cov[j]=o[i]||0))}for(const f of ['ci','li'])if(c[f]!=null&&M[c[f]])c[f]=M[c[f]][0]}x.sg=lpSig(id);return true};
+const lpOk=(id,x)=>!!(TOP[id]&&x&&x.c&&Date.now()-x.at<LP_DAYS*DAY&&x.at>(S.reset||0)&&(x.sg===lpSig(id)||lpMoved(id,x))&&!!x.ln===learned(id)&&!((S.t[id]?.failAt||0)>x.at)&&!((S.t[id]?.demoted||0)>x.at));
 const lpOpen=()=>Object.entries(lpAll()).filter(([id,x])=>TOP[id]&&lpOk(id,x)).sort((a,b)=>b[1].at-a[1].at);
 // Places sync (1 Jan 2027): they live in LP_KEY and travel as `open` in the progress file (not in the claude.ai hub's, which is size-capped). `at` is the last real step, `sv` the last save here: only reopening a
 // task must not make it look newer than the work done on another device. '~' holds when each finished task was dropped, so another device's copy can't bring it back.
