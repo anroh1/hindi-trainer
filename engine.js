@@ -21,7 +21,7 @@ let S=fresh();
 // calendar day of a time, and back
 function dk(t){const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
 function dayT(k){const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d).getTime()}
-function fresh(){return {updated:0,t:{},xp:0,log:[],remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null,pl:null,dx:{},dxv:0,grav:{},st:{},mon:[]}}
+function fresh(){return {updated:0,t:{},xp:0,log:[],remed:[],recent:[],diag:0,theme:'dark',miss:[],flags:[],reset:0,xpv:0,past:[],talk:[],read:null,pl:null,dx:{},dxv:0,grav:{},st:{},mon:[],open:0}}
 // Language courses (our choice): however fast the learner, the first gaps only double (about 1, 2, 4, 8, 16 days). A new language is thousands of small,
 // weakly linked items, so later work refreshes fewer of them than in maths. After EARLY passes' worth, speed stretches the gaps again.
 const EARLY=MOD.early??(MOD.lang?4:0);
@@ -239,7 +239,7 @@ function deflateXP(y){if(!y||!Array.isArray(y.log))return y;const RULES=Date.UTC
 const PJ=new WeakMap,pjOf=r=>{let j=PJ.get(r);if(!j)PJ.set(r,j=JSON.stringify(r));return j};
 const textS=(past=S.past)=>{const {past:_,...r}=S;return past&&past.length?JSON.stringify(r).slice(0,-1)+',"past":['+past.map(pjOf).join(',')+']}':JSON.stringify(past?{...r,past}:r)};
 // storage full: the oldest past tasks are left out of this device's copy first. If even that doesn't fit, say so
-const keepS=()=>{let p=S.past||[];for(;;){try{localStorage.setItem(KEY,textS(p));return}catch(e){if(localStorage.getItem(KEY+'-open')){localStorage.removeItem(KEY+'-open');continue}if(!p.length)break;p=p.slice(Math.ceil(p.length/2))}}
+const keepS=()=>{lpIn();let p=S.past||[];for(;;){try{localStorage.setItem(KEY,textS(p));return}catch(e){if(localStorage.getItem(KEY+'-open')){localStorage.removeItem(KEY+'-open');continue}if(!p.length)break;p=p.slice(Math.ceil(p.length/2))}}
   if(!db)syncMsg('Your progress can\'t be saved on this device: its storage is full or switched off.')};
 // The phone apps send the whole progress file each time, so inside a task they send at most once a minute (our choice); it goes at once when the task ends or the app is left. This device has every answer either way.
 const inTask=()=>!!cur&&!cur.done&&!/^(msg|past|preview|phub|plres)$/.test(cur.type)||!!document.querySelector('#rddlg[open]');let sentAt=0;
@@ -250,7 +250,7 @@ const DTFS={},fmtD=(o,t)=>(DTFS[o]=DTFS[o]||new Intl.DateTimeFormat('en-GB',{tim
 const hhmm=t=>fmtD('time',t);
 // The account keeps one document per course, capped at 256 KiB, so the copy sent there holds only the newest past tasks that fit; this device keeps them all.
 const CLOUD_MAX=2e5,bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
-function forCloud(x){const y=JSON.parse(JSON.stringify(x));if(!y.past||!y.past.length)return y;const P=y.past;y.past=[];let left=CLOUD_MAX-bytes(y);
+function forCloud(x){const y=JSON.parse(JSON.stringify(x));y.open=0;if(!y.past||!y.past.length)return y;const P=y.past;y.past=[];let left=CLOUD_MAX-bytes(y);
   for(let i=P.length-1;i>=0;i--){left-=bytes(P[i])+1;if(left<0)break;y.past.unshift(P[i])}return y}
 // Take in what another device saved. A newer copy is never overwritten: every save reads and merges first (GDB.merges: the phone apps' own set() already does).
 function takeIn(r){if(!r||!r.state)return;const m=merge(S,normalize(JSON.parse(JSON.stringify(r.state))));if(sig(m)===sig(S))return;S=m;keepS();if(!cur)route();else header()}
@@ -259,7 +259,7 @@ const within=(p,ms=15000)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j({
 let tries=0;const later=ms=>{clearTimeout(stimer);stimer=setTimeout(push,ms)};   // one timer, so failed saves can't pile up
 async function push(){if(!db||writing||!dirty)return;writing=true;dirty=false;sentAt=Date.now();clearTimeout(stimer);
   try{if(!db.merges){const s=await within(db.doc(DOC).get());takeIn(s.exists?s.data():null)}
-    await within(db.doc(DOC).set({state:db.merges?JSON.parse(JSON.stringify(S)):forCloud(S),updated:S.updated}),db.merges?70000:15000);tries=0;syncMsg(`Saved to your account at ${hhmm(Date.now())}.`)}
+    await within(db.doc(DOC).set({state:db.merges?JSON.parse(JSON.stringify({...S,open:lpAll()})):forCloud(S),updated:S.updated}),db.merges?70000:15000);tries=0;syncMsg(`Saved to your account at ${hhmm(Date.now())}.`)}
   catch(e){dirty=true;tries++;syncMsg(`Not saved to your account yet (${e&&e.code||'error'}); retrying. Your progress is kept on this device meanwhile.`)}
   writing=false;if(dirty&&!tries&&document.hidden)push();else if(dirty)later(tries?Math.min(3e5,5000*2**(tries-1)):sendIn(300))}
 async function pull(){if(!db||db.merges||writing||dirty)return;try{const s=await within(db.doc(DOC).get());if(!dirty)takeIn(s.exists?s.data():null)}catch(e){}}
@@ -275,7 +275,8 @@ function sinceReset(x,R){if(!x||(x.reset||0)>=R)return x;const y=copyS(x);y.rese
   {const did=new Set(y.log.map(l=>l.id));for(const id of Object.keys(y.t||{}))if(y.t[id].st==='learned'&&!did.has(id))delete y.t[id]}   // only refreshed by a newer lesson's credit: not learned since the reset
   y.xp=y.log.reduce((s,l)=>s+(l.xp||0),0);y.dx=Object.fromEntries(Object.entries(y.dx||{}).filter(([k])=>dayT(k)>R));y.diag=y.log.some(l=>l.k==='diag')?y.diag:0;y.remed=(y.remed||[]).filter(id=>y.t[id]);y.recent=[];y.read=null;y.st=Object.fromEntries(Object.entries(y.st||{}).filter(([,v])=>v.t>=R));y.grav=Object.fromEntries(Object.entries(y.grav||{}).filter(([,g])=>g.at>=R));if(y.pl&&(y.pl.t0||0)<R)y.pl=null;
   if(y.updated<R)y.updated=0;return y}
-function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);b=sinceReset(b,R);if(a)a=deflateXP(copyS(a));if(b)b=deflateXP(copyS(b));
+function merge(a,b){const A=openOf(a),B=openOf(b),o=merge1(a,b);if(o)o.open=lpMix(A,B,o.reset||0);return o}
+function merge1(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);b=sinceReset(b,R);if(a)a=deflateXP(copyS(a));if(b)b=deflateXP(copyS(b));
   if(!a||!a.updated)return normalize(b);if(!b||!b.updated)return normalize(a);
   const [nw,ol]=(a.updated>=b.updated)?[a,b]:[b,a],o=normalize(copyS(nw));
   for(const [id,x] of Object.entries(ol.t||{})){if(!TOP[id])continue;const y=o.t[id];
@@ -299,7 +300,7 @@ function merge(a,b){const R=Math.max(a?.reset||0,b?.reset||0);a=sinceReset(a,R);
   if(typeof rdMerge==='function'&&(a.read||b.read))o.read=rdMerge(a.read,b.read);  // reading-speed trainer (read/store.js): per-item, per-device merge
   {o.grav={...(a.grav||{})};for(const [id,g] of Object.entries(b.grav||{}))if(!o.grav[id]||g.at>o.grav[id].at)o.grav[id]=g}
   o.reset=R;o.updated=Math.max(a.updated,b.updated);return o}
-const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last,x.t[k].evAt||0]),x.diag||0,x.pl?[x.pl.t0||0,(x.pl.a||[]).length,x.pl.done||0]:0,(x.miss||[]).map(m=>m.t),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),(x.mon||[]).map(r=>r.t),(x.remed||[]).slice().sort(),Object.entries(x.grav||{}).map(([k,g])=>k+g.at+(g.on?1:0)).sort(),x.read?.at||0,Object.entries(x.dx||{}).sort((p,q)=>p[0]<q[0]?-1:1),x.dxv||0,Object.entries(x.st||{}).map(([k,v])=>k+v.t+(v.rt?'r'+v.rt:'')).sort()]);
+const sig=x=>JSON.stringify([x.reset||0,Object.keys(x.t).sort().map(k=>[k,x.t[k].st,x.t[k].last,x.t[k].evAt||0]),x.diag||0,x.pl?[x.pl.t0||0,(x.pl.a||[]).length,x.pl.done||0]:0,(x.miss||[]).map(m=>m.t),x.log.length,x.xp,(x.flags||[]).map(f=>f.uat||0),(x.past||[]).map(r=>r.t),(x.talk||[]).map(r=>r.t),(x.mon||[]).map(r=>r.t),(x.remed||[]).slice().sort(),Object.entries(x.grav||{}).map(([k,g])=>k+g.at+(g.on?1:0)).sort(),x.read?.at||0,Object.entries(x.dx||{}).sort((p,q)=>p[0]<q[0]?-1:1),x.dxv||0,Object.entries(x.st||{}).map(([k,v])=>k+v.t+(v.rt?'r'+v.rt:'')).sort(),Object.entries(openOf(x)).map(([k,v])=>k==='~'?k+JSON.stringify(Object.entries(v).sort()):k+v.at).sort()]);
 // the same course open in a second tab: take in what that one saves, so the last to save doesn't undo the other
 addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{const m=merge(S,normalize(JSON.parse(e.newValue)));if(sig(m)===sig(S))return;S=m;if(!cur)route();else header()}catch(_){}});
 addEventListener('pagehide',()=>{if(dirty){clearTimeout(stimer);push()}});
@@ -696,15 +697,29 @@ function lessonQ(c){const k=TOP[c.id].kp[c.k],it=kpItems(k),V=TOP[c.id].vocab;c.
 // a plain part: right answers so far out of kpReq; it also has to end on two right in a row
 function reqPips(c,k){const n=kpAsk(k),d=Math.min(c.pxp||0,n),L=kpLimit(k);return `<span class="pips" aria-label="${d} of ${n} right, ${c.wrong} of ${L} mistakes" title="This part needs ${n} right answers, the last two in a row. ${endRule(k).replace(/^a/,'A')}.">${d}/${n}${d>=n&&c.streak<2?' · now 2 in a row':''}${c.wrong?` · <span style="color:var(--bad,#c33)">${c.wrong}/${L} ✕</span>`:''}</span>`}
 function covPips(c,k){if(TOP[c.id].vocab){const w=wordOpen(c,k),d=w.filter((v,i)=>!v).length;return `<span class="pips" aria-label="${d} of ${w.length} words done">${d}/${w.length}</span>`}const it=kpItems(k),N=covNs(k),n=kpNeed(k),d=N.reduce((a,m,i)=>a+Math.min(c.cov?c.cov[i]||0:0,m),0),L=kpLimit(k);return `<span class="pips" aria-label="${d} of ${n} answered, ${c.wrong} of ${L} mistakes" title="A miss brings that item back. ${endRule(k).replace(/^a/,'A')}.">${d}/${n}${c.wrong?` · <span style="color:var(--bad,#c33)">${c.wrong}/${L} ✕</span>`:''}</span>`}
-// A lesson left part-way keeps its place on this device (31 Dec 2026, the user's request), as a mock exam does: closing it, a reload or the phone shutting the app all come back to
+// A lesson left part-way keeps its place (31 Dec 2026, the user's request), as a mock exam does: closing it, a reload or the phone shutting the app all come back to
 // the same question. Stored after every step. It starts again after LP_DAYS (our choice: the explanations have faded by then), after a reset, if the skill was learned or failed
 // meanwhile, or if an update changed the lesson's parts. LP_MAX lessons are kept, the newest.
 const LP_KEY=KEY+'-open',LP_DAYS=7,LP_MAX=3,lpSig=id=>TOP[id].kp.map(k=>k.n+(kpItems(k)||[]).length+'/'+kpNeed(k)).join('|');
 const lpAll=()=>{try{return JSON.parse(localStorage.getItem(LP_KEY)||'{}')||{}}catch(e){return {}}},lpPut=o=>{try{Object.keys(o).length?localStorage.setItem(LP_KEY,JSON.stringify(o)):localStorage.removeItem(LP_KEY)}catch(e){}};
 const lpOk=(id,x)=>!!(TOP[id]&&x&&x.c&&Date.now()-x.at<LP_DAYS*DAY&&x.at>(S.reset||0)&&x.sg===lpSig(id)&&!!x.ln===learned(id)&&!((S.t[id]?.failAt||0)>x.at)&&!((S.t[id]?.demoted||0)>x.at));
 const lpOpen=()=>Object.entries(lpAll()).filter(([id,x])=>TOP[id]&&lpOk(id,x)).sort((a,b)=>b[1].at-a[1].at);
-function lpSave(c){if(!c.hist.length&&c.ph==='teach')return;const o=lpAll();o[c.id]={at:Date.now(),sg:lpSig(c.id),ln:learned(c.id)?1:0,raw:c.ph==='fb'?lastRaw:null,c};
-  for(const [id] of Object.entries(o).filter(([k])=>TOP[k]).sort((a,b)=>b[1].at-a[1].at).slice(LP_MAX))delete o[id];lpPut(o)}
+// Places sync (1 Jan 2027): they live in LP_KEY and travel as `open` in the progress file (not in the claude.ai hub's, which is size-capped). `at` is the last real step, `sv` the last save here: only reopening a
+// task must not make it look newer than the work done on another device. '~' holds when each finished task was dropped, so another device's copy can't bring it back.
+const openOf=x=>x===S?lpAll():x?.open||{},lpPg=c=>JSON.stringify([c.id,c.k,c.ph,c.qn,c.i,c.n,!!c.fb,c.raw,(c.hist||[]).length,(c.rec||[]).length,(c.res||[]).length]);
+const lpTop3=o=>{for(const [id] of Object.entries(o).filter(([k])=>TOP[k]).sort((a,b)=>b[1].at-a[1].at).slice(LP_MAX))delete o[id];return o};
+function lpKeep(k,x){const o=lpAll(),w=o[k],pg=lpPg(x.c),now=Date.now(),same=!!w&&w.pg===pg&&w.c.id===x.c.id;o[k]={at:same?w.at:now,sv:now,pg,...x};lpPut(lpTop3(o));if(!same)lpSend()}
+const lpSend=()=>{if(!db||!db.merges)return;dirty=true;if(!tries)later(sendIn(500))};
+// the same lesson or review on two devices: the one further on wins, then the newer
+const lpFar=(x,y)=>{const a=x.c,b=y.c;if(a.id===b.id&&(a.type==='lesson'||a.type==='review')&&a.type===b.type)for(const d of [(a.k||0)-(b.k||0),(a.res||[]).length-(b.res||[]).length,(a.rec||[]).length-(b.rec||[]).length])if(d)return d>0;return x.at>=y.at};
+function lpMix(a,b,R){const o={},gone={},old=Date.now()-LP_DAYS*DAY;for(const z of [a,b])for(const [k,t] of Object.entries(z['~']||{}))if(t>old&&t>R)gone[k]=Math.max(gone[k]||0,t);
+  for(const z of [a,b])for(const [k,x] of Object.entries(z))if(k!=='~'&&x&&x.c&&x.at>old&&x.at>R&&!(gone[k]>=x.at)&&(!o[k]||!lpFar(o[k],x)))o[k]=x;
+  lpTop3(o);if(Object.keys(gone).length)o['~']=gone;return o}
+// after a merge (only then is S.open set): store the places, and if the task on screen was taken further on another device, go there
+function lpIn(){const n=S.open;if(!n)return;S.open=0;const was=lpAll();lpPut(n);if(!cur||cur.done)return;
+  const k=cur.type==='lesson'?cur.id:cur.type==='review'?'*review':null,x=k&&n[k];if(!x||x.c.id!==cur.id||was[k]&&was[k].at===x.at&&was[k].pg===x.pg)return;
+  const c0=cur;if(!(cur.type==='lesson'?lpBack(k):lpBack2('review')))cur=c0}
+function lpSave(c){if(!c.hist.length&&c.ph==='teach')return;lpKeep(c.id,{sg:lpSig(c.id),ln:learned(c.id)?1:0,raw:c.ph==='fb'?lastRaw:null,c})}
 // A review, a quiz and a placement check keep their place too (1 Jan 2027), one of each: '*review', '*quiz', '*diag'. A review or quiz is for a day (our choice: after that the first
 // answers say little about memory now); its clock stops while the app is shut. Another review started, or the skill reviewed on another device: the old one goes.
 const LP_DAY={review:1,quiz:1,diag:LP_DAYS};
@@ -712,8 +727,8 @@ const lpWas=k=>{const x=lpAll()['*'+k],c=x&&x.c;if(!c||Date.now()-x.at>LP_DAY[k]
   if(k==='review'&&!(learned(c.id)&&x.sg===lpSig(c.id)&&(S.t[c.id].last||0)<=x.at&&!S.log.some(l=>l.k==='review'&&l.id===c.id&&l.t>x.at)))return null;
   if(k==='quiz'&&!(quizDue()&&c.items.every(i=>TOP[i.id])))return null;if(k==='diag'&&!c.order.every(id=>TOP[id]))return null;return x};
 function lpSave2(c){if(!c||!LP_DAY[c.type])return;if(c.done){lpDrop('*'+c.type);return}if(c.type==='review'&&!c.res.length||c.type==='diag'&&!c.fb&&!c.n&&!lpAll()['*diag'])return;
-  const o=lpAll();o['*'+c.type]={at:Date.now(),raw:c.fb?lastRaw:null,...(c.type==='review'?{sg:lpSig(c.id)}:{}),c:c.type==='diag'?{...c,placed:undefined,skip:[...c.skip],had:[...c.had]}:c};lpPut(o)}
-function lpBack2(k){const x=lpWas(k);if(!x)return false;const c=x.c,off=Date.now()-x.at;lastRaw=x.raw;for(const f of ['t0','tl','end'])if(c[f])c[f]+=off;
+  lpKeep('*'+c.type,{raw:c.fb?lastRaw:null,...(c.type==='review'?{sg:lpSig(c.id)}:{}),c:c.type==='diag'?{...c,placed:undefined,skip:[...c.skip],had:[...c.had]}:c})}
+function lpBack2(k){const x=lpWas(k);if(!x)return false;const c=x.c,off=Date.now()-(x.sv||x.at);lastRaw=x.raw;for(const f of ['t0','tl','end'])if(c[f])c[f]+=off;
   if(c.hist)c.hist=c.hist.map(noTools);
   if(c.fb&&c.fb.includes('data-fi=')){const q=c.type==='review'?c.qs[c.i]:c.q,i=FBQ.push({q,raw:x.raw,id:q.sib||c.id})-1;c.fb=c.fb.replace(/data-fi="\d+"/g,`data-fi="${i}"`)}
   cur=c.type==='diag'?mkDiag(c):c;if(k==='review')reopened=c;if(k==='diag'&&learned(c.order[c.i])){cur.n++;diagNext();return true}if(k==='quiz'){clearInterval(tick);tick=setInterval(clockTick,1000)}render();return true}
@@ -721,9 +736,9 @@ function lpBack2(k){const x=lpWas(k);if(!x)return false;const c=x.c,off=Date.now
 for(const [t,ev] of [[window,'pagehide'],[document,'visibilitychange']])t.addEventListener(ev,()=>{if(ev==='pagehide'||document.hidden)lpSave2(cur)});
 // the same when the app only went to the background and comes back without a reload (the mock exam runs on the real clock, like the exam)
 {let at=0,c0=null;document.addEventListener('visibilitychange',()=>{if(document.hidden){at=Date.now();c0=cur;return}if(at&&cur&&cur===c0&&cur.type!=='mock'){const off=Date.now()-at;for(const f of ['t0','tl','end'])if(cur[f])cur[f]+=off;shownAt+=off}at=0})}
-function lpDrop(id){const o=lpAll();if(o[id]){delete o[id];lpPut(o)}}
+function lpDrop(id){const o=lpAll();if(o[id]){delete o[id];(o['~']=o['~']||{})[id]=Date.now();lpPut(o);lpSend()}}
 // time away counts for nothing. The flag button only knows this session's questions, so it's tied to the question on screen again and left off the earlier ones
-function lpBack(id){const x=lpAll()[id];if(!lpOk(id,x))return false;const c=x.c;c.t0+=Date.now()-x.at;c.tl=Date.now();lastRaw=x.raw;c.hist=c.hist.map(noTools);
+function lpBack(id){const x=lpAll()[id];if(!lpOk(id,x))return false;const c=x.c;c.t0+=Date.now()-(x.sv||x.at);c.tl=Date.now();lastRaw=x.raw;c.hist=c.hist.map(noTools);
   if(c.fb&&c.fb.includes('data-fi=')){const i=FBQ.push({q:c.q,raw:x.raw,id})-1;c.fb=c.fb.replace(/data-fi="\d+"/g,`data-fi="${i}"`)}cur=reopened=c;render();return true}
 function startLesson(id){if(quizDue()){startQuiz();return}{const q=quizRevs();if(q.length){startReview(q[0]);return}}if(lpBack(id))return;cur={type:'lesson',id,k:0,ph:'teach',streak:0,wrong:0,mist:0,hist:[],segs:[],qn:0,seen:[],t0:Date.now(),tl:Date.now(),rec:[]};if(TOP[id].vocab){cur.pf=lgKnown(id).map(x=>x?1:0);if(cur.pf.every(Boolean))cur.pf.fill(0);for(const i of shuf(cur.pf.map((x,i)=>i).filter(i=>cur.pf[i])))if(cur.pf.filter(x=>!x).length<4)cur.pf[i]=0;cur.ask=cur.pf.map(()=>1);cur.cov=cur.pf.map(x=>x?kpCover(TOP[id].kp[0]):0)}else cur.ex=freshQ(TOP[id].kp[0].eg||TOP[id].kp[0].g,cur);render()}
 // (Words known from elsewhere are left out, but never below 4 words in a lesson: one word on its own is not a lesson. 4 is our choice.)
