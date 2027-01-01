@@ -439,6 +439,8 @@ const plain=h=>{const d=document.createElement('div');d.innerHTML=String(h??'').
 const qRec=(ctx,id,q,raw)=>({t:Date.now(),ctx,id,topic:TOP[id]?.n,q:plain(q.q)+(q.kind==='mcq'?' Options: '+q.ch.map((c,j)=>`(${j+1}) ${plain(c)}`).join(' '):''),a:q.kind==='mcq'?plain(yours(q,raw)??''):Array.isArray(raw)?raw.map((v,i)=>plain(q.parts[i].label)+' '+(v||'—')).join('   '):String(raw??''),ans:plain(q.show),steps:(q.steps||[]).map(plain)});
 function noteMiss(ctx,id,q,raw){if(!id||!q)return;S.miss=S.miss||[];S.miss.push(qRec(ctx,id,q,raw));if(S.miss.length>40)S.miss.splice(0,S.miss.length-40)}
 const FBQ=[];
+// feedback without its Talk and flag buttons, which only know this session's questions: for history and reopened tasks
+const noTools=h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/g,'').replace(/<button class="flg"[\s\S]*?<\/button>/g,'');
 const fbTools=(q,raw,id,ok)=>{if(!id)return '';const i=FBQ.push({q,raw,id})-1;return (ok||MOD.talk===false?'':`<div class="row fbx"><button class="btn ghost" data-a="talk" data-fi="${i}">Talk it through in Claude Code</button></div>`)+`<button class="flg" data-a="flag" data-fi="${i}" aria-pressed="false" aria-label="Answer looks wrong" title="Answer looks wrong"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4.5 3 4.5H6"/></svg></button>`};
 function talkText(r){return `I'm stuck on a question in my ${MOD.title} (${r.ctx}).\nTopic: ${r.topic}\nQuestion: ${r.q}\nMy answer: ${r.a||'(blank)'}\nCorrect answer: ${r.ans}\nUse the exam-trainer tutor approach: help me find where my reasoning went wrong with questions first, don't just tell me. Then give me a similar problem to check.`}
 async function copyText(t,btn,msg){try{await navigator.clipboard.writeText(t);btn.textContent=msg}catch(e){btn.insertAdjacentHTML('afterend','<textarea readonly class="cpy"></textarea>');btn.nextElementSibling.value=t;btn.textContent='Copy this:'}}
@@ -460,7 +462,7 @@ const teachIn=(t,k,ex)=>`<div class="pan"><h3 class="ph">${t.kp.length>1?`Part $
 const PAST_KEY=KEY+'-past',PAST_CAP=40;
 const pastAll=()=>S.past||(S.past=[]);
 {try{const old=JSON.parse(localStorage.getItem(PAST_KEY)||'[]');if(old.length){const have=new Set(pastAll().map(r=>r.t));S.past=[...pastAll(),...old.filter(r=>!have.has(r.t))].sort((x,y)=>x.t-y.t).slice(-PAST_CAP);save();if((JSON.parse(localStorage.getItem(KEY)||'{}').past||[]).length)localStorage.removeItem(PAST_KEY)}}catch(e){}}
-function pastRec(c,kp,q,ok){const now=Date.now();(c.rec=c.rec||[]).push({kp,ok,at:now,dt:now-(c.tl||now),q:q.q+pastOpts(q,lastRaw),fb:c.fb.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'').replace(/<button class="flg"[\s\S]*?<\/button>/,'')})}
+function pastRec(c,kp,q,ok){const now=Date.now();(c.rec=c.rec||[]).push({kp,ok,at:now,dt:now-(c.tl||now),q:q.q+pastOpts(q,lastRaw),fb:noTools(c.fb)})}
 function pastSave(c,k){if(c.type==='lesson')lpDrop(c.id);if(!c.rec||!c.rec.length)return;const L=pastAll(),t=S.log[S.log.length-1].t;L.push({t,t0:c.t0,k,id:c.id,items:c.rec,need:c.need});
   while(L.length>PAST_CAP)L.shift()}
 const fmtEl=ms=>{const s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${String(m).padStart(2,'0')}m`:`${m}m ${String(s%60).padStart(2,'0')}s`};
@@ -476,7 +478,9 @@ function pastHTML(r,xp){const t=TOP[r.id],quiz=!t,lab={lesson:'Lesson',lessonfai
    <p class="note">Finished ${when(r.t)} · ${fmtEl(r.t-r.t0)} from start to finish · ${r.items.filter(i=>i.ok).length}/${r.items.length} right</p>
    ${!quiz&&t.pre.length?`<p class="note"><b>Builds on:</b> ${t.pre.map(p=>`${learned(p)?'✓':'○'} ${TOP[p].n}`).join(' · ')}</p>`:''}</div>${body}`}
 const pastOpts=(q,raw)=>q.kind!=='mcq'?'':`<div class="opts popts">${q.ch.map((c,j)=>{const me=raw!=null&&raw!==''&&+raw===j,ok=j===q.ans;return `<div class="popt${me?' me':''}${ok?' ok':me?' no':''}"><kbd>${j+1}</kbd>${c}</div>`}).join('')}</div>`;
-const qDone=(n,q,fb,raw=lastRaw)=>`<section class="stp past"><div class="qh">Question ${n}</div><div class="q">${q.q}</div><details class="pst"><summary>Answer and solution</summary>${pastOpts(q,raw)}${fb}</details></section>`;
+// a question off a problem sheet goes by its number on the sheet (.ql in its text, which the page then hides), not by its turn
+const qName=(n,q)=>'Question '+(/<span class="ql"><b>Q([^<]+)</.exec(q.q)?.[1]||n);
+const qDone=(n,q,fb,raw=lastRaw)=>`<section class="stp past"><div class="qh">${qName(n,q)}</div><div class="q">${q.q}</div><details class="pst"><summary>Answer and solution</summary>${pastOpts(q,raw)}${fb}</details></section>`;
 function segBar(segs,extra){const lab={t:'Explanation and example',ok:'Correct',no:'Incorrect'};if(typeof extra==='number')extra=Array(extra).fill('q');const N=segs.length+1+extra.length;return `<span class="segs${N>48?' xs':N>24?' sm':''}" title="${N} steps">${segs.map((x,i)=>`<button class="sg ${x}" data-a="seg" data-i="${i}" aria-label="${lab[x]}: go to it" title="${lab[x]}"></button>`).join('')}<button class="sg cur" data-a="seg" data-i="act" aria-label="Current step: go to it" title="Current step"></button>${extra.map(x=>`<i class="sg${x==='t'?' ft':''}"></i>`).join('')}</span>`}
 // steps still to come, assuming every answer from here on is right: a miss adds to it (coverage resets that item, a streak part needs 2 in a row again)
 // Practice floor (25 Dec 2026, language courses): a lesson asks at least KP_MIN questions, shared over its plain parts and never more than a part has different questions.
@@ -557,10 +561,10 @@ function render1(){renderNext();const r=$('#run');if(!cur){r.innerHTML='';return
   const c=cur;
   if(c.type==='lesson'){const t=TOP[c.id],k=t.kp[c.k];
     const act=c.ph==='teach'?`<section class="stp now tch" id="ex${c.k}">${teachIn(t,c.k,c.ex)}<div class="row"><button class="btn go" data-a="try">Practise</button>${canKnow(c)?'<button class="btn ghost" data-a="know" title="'+(t.vocab?'Each word is asked once. The ones you miss are taught.':'A question from every part, the hardest first. All right: the lesson is done.')+'">I know '+(t.vocab?'these':'this')+'</button>':''}</div></section>`
-      :`<section class="stp now"><div class="qh">Question ${c.qn}</div>${qBlock(c.q)}${c.fb||''}<div class="row">${c.ph==='q'?'<button class="btn go" data-a="check">Check</button>'+(c.kn?'':t.vocab?(c.cold?'<button class="btn ghost" data-a="lknow">I don\'t know</button>':''):'<button class="btn ghost" data-a="peekex">Back to the '+(t.kp[c.k].noEx?'explanation':'example')+'</button>'):'<button class="btn go" data-a="lnext">Continue</button>'}</div></section>`;
+      :`<section class="stp now"><div class="qh">${qName(c.qn,c.q)}</div>${qBlock(c.q)}${c.fb||''}<div class="row">${c.ph==='q'?'<button class="btn go" data-a="check">Check</button>'+(c.kn?'':t.vocab?(c.cold?'<button class="btn ghost" data-a="lknow">I don\'t know</button>':''):'<button class="btn ghost" data-a="peekex">Back to the '+(t.kp[c.k].noEx?'explanation':'example')+'</button>'):'<button class="btn go" data-a="lnext">Continue</button>'}</div></section>`;
     drawFlow(r,c,'card flow pl',`<div class="top sticky"><span>${t.rec?'':'Lesson · '}${t.n}${t.kp.length>1&&!c.kn?` · part ${c.k+1}/${t.kp.length}`:''}</span><span class="tr">${segBar(c.segs,lessonLeft(c))}${c.ph!=='teach'&&!c.kn?(kpItems(k)?covPips(c,k):reqPips(c,k)):''}${t.vocab?wordMenu(k):''}<button class="btn ghost xq" data-a="quit" aria-label="Leave lesson" title="Leave lesson">✕</button></span></div>`,act)}
   else if(c.type==='review'){const t=TOP[c.id];
-    const act=`<section class="stp now"><div class="qh">Question ${c.i+1}</div>${qBlock(c.qs[c.i])}${c.fb||''}<div class="row">${c.fb?'<button class="btn go" data-a="rnext">Continue</button>':'<button class="btn go" data-a="rcheck">Check</button><button class="btn ghost" data-a="rdk">I don\'t know</button>'}</div></section>`;
+    const act=`<section class="stp now"><div class="qh">${qName(c.i+1,c.qs[c.i])}</div>${qBlock(c.qs[c.i])}${c.fb||''}<div class="row">${c.fb?'<button class="btn go" data-a="rnext">Continue</button>':'<button class="btn go" data-a="rcheck">Check</button><button class="btn ghost" data-a="rdk">I don\'t know</button>'}</div></section>`;
     drawFlow(r,c,'card flow pl'+(c.fb?'':' shut'),`<div class="top sticky"><span>Review${t.s==='C'&&c.sl?.length?'':` · ${t.n}`}</span><span class="tr">${segBar(c.segs,reviewLeft(c))}${lesOpen(c)?'<button class="btn ghost xq" data-a="rles">Lesson</button>':''}<button class="btn ghost xq" data-a="quit" aria-label="Leave review" title="Leave review">✕</button></span></div>`,act)}
   else if(c.type==='mock'){r.innerHTML=mockHTML();mkFill();return}
   else if(c.type==='quiz'){if(c.done){r.innerHTML=quizSummary();return}const it=c.items[c.i];
@@ -582,9 +586,15 @@ function render1(){renderNext();const r=$('#run');if(!cur){r.innerHTML='';return
 // a right answer: bring the Continue button into view (a wrong one stays put, so the solution can be read from the top)
 function toContinue(n){requestAnimationFrame(()=>{let b=n.getBoundingClientRect().bottom+24-innerHeight;const f=document.querySelector('.stp.now .fb.no'),h=document.querySelector('.top.sticky');if(f)b=Math.min(b,f.getBoundingClientRect().top-(h?h.offsetHeight:0)-12);if(b>0)window.scrollTo({top:scrollY+b,behavior:SMO})})}
 function markOpts(q){document.querySelectorAll('#run .opt').forEach(o=>{o.disabled=true;if(!q||q.kind!=='mcq')return;if(+o.dataset.j===q.ans)o.classList.add('ok');else if(o.getAttribute('aria-pressed')==='true')o.classList.add('no')})}
+// Reopened half-way: straight to the question that's next (user, 1 Jan 2027). Pictures further up load later and push it down, so it is found again after each one, until the reader scrolls or moves on.
+let reopened=null;
+function snapNow(c){const r=$('#run'),key=c._act;let at=null;const go=()=>{const a=document.querySelector('#run .stp.now'),h=document.querySelector('#run .top.sticky');if(!a||cur!==c||c._act!==key||at!=null&&Math.abs(scrollY-at)>2){r.removeEventListener('load',go,true);return}
+    window.scrollTo({top:Math.max(0,a.getBoundingClientRect().top+scrollY-(h?h.offsetHeight:0)-12),behavior:'auto'});at=scrollY};
+  r.addEventListener('load',go,true);requestAnimationFrame(go)}
 // lessons and reviews are one scrolling page: bring a new step to the top, keep feedback in view
 function flowScroll(){const c=cur;if(c)syncFlags();if(!c||(c.type!=='lesson'&&c.type!=='review'))return false;const act=document.querySelector('#run .stp.now');if(!act)return true;
   const key=c.type==='lesson'?(c.ph==='teach'?'t'+c.k:'q'+c.qn):'q'+c.i;
+  if(reopened===c){reopened=null;c._act=key;snapNow(c);return true}
   if(c._act!==key){const first=c._act==null;c._act=key;if(!c.hist.length){window.scrollTo(0,0);return true}
     // glide down so the new step sits below the end of the previous one (still visible), like one long page
     requestAnimationFrame(()=>{const a2=document.querySelector('#run .stp.now');if(!a2)return;const H=innerHeight,top=a2.getBoundingClientRect().top+scrollY,peek=clamp(H-a2.offsetHeight-24,170,H*.42);
@@ -634,8 +644,8 @@ function prodDone(c){if(!c.pr||c.prX)return;const s=st(c.id),d=dayKey(Date.now()
 const cueOn=q=>{if(q.cue&&!q._cue){q._cue=1;q.q=q.q.replaceAll('<span class="cl" hidden>','<span class="cl">')}return q};
 function cueUp(q,raw){if(!q.cue||q._cue)return false;cueOn(q);document.querySelectorAll('#run .stp.now .cl').forEach(e=>{e.hidden=false});let n=$('#pnear');if(!n){$('#in0').insertAdjacentHTML('afterend','<span class="note" id="pnear" role="status"></span>');n=$('#pnear')}const bad=raw?prodWrong(q,raw):[];n.textContent=bad.length?` Check ${bad.join(' and ')}. The rest is right.`:' Try again: it starts with the letter shown.';$('#in0').focus();return true}
 const ASKS=new Set(['check','rcheck','dcheck','xcheck','qnext','qback','qsub','plgo']);
-function cantRead(c){const q=c.type==='quiz'?c.items[c.i]?.q:c.type==='review'?c.qs[c.i]:c.q;if(!q||c.fb||c.done)return false;const v=readAns(q),u=unread(q,v),r=u<0?overLong(q,v):null,i=u<0&&!r?null:$('#in'+(r?r.i:u));if(!i)return false;const h=r?'':hintOf(q,q.kind==='multi'?q.parts[u]:q);   // this line takes the hint's place (shell.html), so the rounding is said once
-  $('#pnum')?.remove();i.insertAdjacentHTML('afterend',`<span class="note" id="pnum" role="status"> ${r?'Round it to '+r.h:(/\d\s*[e×x*·]/i.test(q.kind==='multi'?v[u]:v)?'Type 3 × 10⁻² as 3e-2':'A plain number, please: no fractions or other units')+(h?' · '+h:'')}</span>`);i.focus();return true}
+function cantRead(c){const q=c.type==='quiz'?c.items[c.i]?.q:c.type==='review'?c.qs[c.i]:c.q;if(!q||c.fb||c.done)return false;const v=readAns(q),u=unread(q,v),r=u<0?overLong(q,v)||tooShort(q,v):null,i=u<0&&!r?null:$('#in'+(r?r.i:u));if(!i)return false;const h=r?'':hintOf(q,q.kind==='multi'?q.parts[u]:q);   // this line takes the hint's place (shell.html), so the rounding is said once
+  $('#pnum')?.remove();i.insertAdjacentHTML('afterend',`<span class="note" id="pnum" role="status"> ${r?(r.few?'Give it to ':'Round it to ')+r.h:(/\d\s*[e×x*·]/i.test(q.kind==='multi'?v[u]:v)?'Type 3 × 10⁻² as 3e-2':'A plain number, please: no fractions or other units')+(h?' · '+h:'')}</span>`);i.focus();return true}
 function askAgain(q,raw){if(!q.prod)return false;if(q._near||!prodNear(q,raw))return cueUp(q,raw);q._near=1;let n=$('#pnear');if(!n){$('#in0').insertAdjacentHTML('afterend','<span class="note" id="pnear" role="status"> Nearly: check the spelling.</span>')}$('#in0').focus();return true}
 // Which items (words, forms) a review asks: the ones missed or not asked for longest first, never the same one twice in a review. S.t[id].iq keeps, per part, the day each item was last right (0: missed
 // or never asked). Both directions of a word lesson share one list.
@@ -704,17 +714,17 @@ const lpWas=k=>{const x=lpAll()['*'+k],c=x&&x.c;if(!c||Date.now()-x.at>LP_DAY[k]
 function lpSave2(c){if(!c||!LP_DAY[c.type])return;if(c.done){lpDrop('*'+c.type);return}if(c.type==='review'&&!c.res.length||c.type==='diag'&&!c.fb&&!c.n&&!lpAll()['*diag'])return;
   const o=lpAll();o['*'+c.type]={at:Date.now(),raw:c.fb?lastRaw:null,...(c.type==='review'?{sg:lpSig(c.id)}:{}),c:c.type==='diag'?{...c,placed:undefined,skip:[...c.skip],had:[...c.had]}:c};lpPut(o)}
 function lpBack2(k){const x=lpWas(k);if(!x)return false;const c=x.c,off=Date.now()-x.at;lastRaw=x.raw;for(const f of ['t0','tl','end'])if(c[f])c[f]+=off;
-  if(c.hist)c.hist=c.hist.map(h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/g,''));
+  if(c.hist)c.hist=c.hist.map(noTools);
   if(c.fb&&c.fb.includes('data-fi=')){const q=c.type==='review'?c.qs[c.i]:c.q,i=FBQ.push({q,raw:x.raw,id:q.sib||c.id})-1;c.fb=c.fb.replace(/data-fi="\d+"/g,`data-fi="${i}"`)}
-  cur=c.type==='diag'?mkDiag(c):c;if(k==='diag'&&learned(c.order[c.i])){cur.n++;diagNext();return true}if(k==='quiz'){clearInterval(tick);tick=setInterval(clockTick,1000)}render();return true}
+  cur=c.type==='diag'?mkDiag(c):c;if(k==='review')reopened=c;if(k==='diag'&&learned(c.order[c.i])){cur.n++;diagNext();return true}if(k==='quiz'){clearInterval(tick);tick=setInterval(clockTick,1000)}render();return true}
 // the clock stops when the app is left, not at the last answer
 for(const [t,ev] of [[window,'pagehide'],[document,'visibilitychange']])t.addEventListener(ev,()=>{if(ev==='pagehide'||document.hidden)lpSave2(cur)});
 // the same when the app only went to the background and comes back without a reload (the mock exam runs on the real clock, like the exam)
 {let at=0,c0=null;document.addEventListener('visibilitychange',()=>{if(document.hidden){at=Date.now();c0=cur;return}if(at&&cur&&cur===c0&&cur.type!=='mock'){const off=Date.now()-at;for(const f of ['t0','tl','end'])if(cur[f])cur[f]+=off;shownAt+=off}at=0})}
 function lpDrop(id){const o=lpAll();if(o[id]){delete o[id];lpPut(o)}}
 // time away counts for nothing. The flag button only knows this session's questions, so it's tied to the question on screen again and left off the earlier ones
-function lpBack(id){const x=lpAll()[id];if(!lpOk(id,x))return false;const c=x.c;c.t0+=Date.now()-x.at;c.tl=Date.now();lastRaw=x.raw;c.hist=c.hist.map(h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/g,''));
-  if(c.fb&&c.fb.includes('data-fi=')){const i=FBQ.push({q:c.q,raw:x.raw,id})-1;c.fb=c.fb.replace(/data-fi="\d+"/g,`data-fi="${i}"`)}cur=c;render();return true}
+function lpBack(id){const x=lpAll()[id];if(!lpOk(id,x))return false;const c=x.c;c.t0+=Date.now()-x.at;c.tl=Date.now();lastRaw=x.raw;c.hist=c.hist.map(noTools);
+  if(c.fb&&c.fb.includes('data-fi=')){const i=FBQ.push({q:c.q,raw:x.raw,id})-1;c.fb=c.fb.replace(/data-fi="\d+"/g,`data-fi="${i}"`)}cur=reopened=c;render();return true}
 function startLesson(id){if(quizDue()){startQuiz();return}{const q=quizRevs();if(q.length){startReview(q[0]);return}}if(lpBack(id))return;cur={type:'lesson',id,k:0,ph:'teach',streak:0,wrong:0,mist:0,hist:[],segs:[],qn:0,seen:[],t0:Date.now(),tl:Date.now(),rec:[]};if(TOP[id].vocab){cur.pf=lgKnown(id).map(x=>x?1:0);if(cur.pf.every(Boolean))cur.pf.fill(0);for(const i of shuf(cur.pf.map((x,i)=>i).filter(i=>cur.pf[i])))if(cur.pf.filter(x=>!x).length<4)cur.pf[i]=0;cur.ask=cur.pf.map(()=>1);cur.cov=cur.pf.map(x=>x?kpCover(TOP[id].kp[0]):0)}else cur.ex=freshQ(TOP[id].kp[0].eg||TOP[id].kp[0].g,cur);render()}
 // (Words known from elsewhere are left out, but never below 4 words in a lesson: one word on its own is not a lesson. 4 is our choice.)
 // Word lessons show the words, then practise them; a miss is a mistake and that word starts again. "I know these" (c.chk) is the way to skip: every word is asked once,
@@ -758,7 +768,7 @@ function qzFill(c){const v=c.raw?.[c.i];if(qzNone(v))return;if(c.items[c.i].q.ki
 function finishQuiz(){const c=cur;if(c.done)return;qzKeep(c);clearInterval(tick);c.raw=c.raw||[];c.res=c.items.map((_,i)=>!!c.res[i]);c.done=true;
   c.items.forEach((it,i)=>{if(!c.res[i])noteMiss('quiz',it.id,it.q,c.raw[i]);if(!learned(it.id))return;if(c.res[i]){rep(it.id,it.q.kind==='mcq'?.5:RAW_PASS,.5);S.t[it.id].cond=0}else if(S.t[it.id].cond)unmaster(S.t[it.id]);else{rep(it.id,-.5,0);addRemed(it.id)}});
   {const nr=c.res.filter(Boolean).length;addLog('quiz',null,nr,XP.quizQ*nr+(nr===c.items.length?XP.perfect:0)-rushPen(c));S.log[S.log.length-1].n=c.items.length}
-  {const now=Date.now(),fx=h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'').replace(/<button class="flg"[\s\S]*?<\/button>/,'');pastSave({t0:c.t0||now,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:!!c.res[i],at:now,dt:0,q:it.q.q+pastOpts(it.q,c.raw[i]??''),fb:fx(fbHTML(it.q,{ok:!!c.res[i]},c.raw[i]??'',it.id))}))},'quiz')}save();render()}
+  {const now=Date.now(),fx=noTools;pastSave({t0:c.t0||now,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:!!c.res[i],at:now,dt:0,q:it.q.q+pastOpts(it.q,c.raw[i]??''),fb:fx(fbHTML(it.q,{ok:!!c.res[i]},c.raw[i]??'',it.id))}))},'quiz')}save();render()}
 // ---------- Mock exam (23 Dec 2026) ----------
 // One timed paper under exam conditions: move between questions, flag, change answers, no feedback until it is handed in.
 // MOD.mock {min,secs?:[{n,tot,pick:{strand:count},w}],n?}. secs = the real paper's sections: how many questions come from each strand, w written
@@ -803,7 +813,7 @@ function mkFinish(){const c=cur;if(c.saved)return;c.saved=1;c.ph='done';c.got=c.
     else if(z.cond)unmaster(z);else{rep(it.id,-.5,0);addRemed(it.id)}});
   const n=c.items.filter((it,i)=>c.got[i]>=it.m*(it.w!=null?.5:1)).length,got=c.got.reduce((a,b)=>a+b,0),tot=c.items.reduce((a,x)=>a+x.m,0);
   c.prev=mkLog().filter(l=>l.pc!=null).map(l=>l.pc);addLog('mock',null,n,XP.mockQ*n);Object.assign(S.log.at(-1),{pc:Math.round(got/tot*100),got,tot,w:c.items.filter(x=>x.w!=null).map(x=>x.w)});
-  const fx=h=>h.replace(/<div class="row fbx">[\s\S]*?<\/div>/,'').replace(/<button class="flg"[\s\S]*?<\/button>/,'');
+  const fx=noTools;
   pastSave({t0:c.t0,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:c.got[i]===it.m,at:c.over,dt:0,q:it.w!=null?MKW[it.w].q:it.q.q+pastOpts(it.q,c.ans[i]),fb:it.w!=null?mkWritten(it,i):fx(fbHTML(it.q,{ok:c.got[i]===it.m},c.ans[i],it.id))}))},'mock');
   try{localStorage.removeItem(MK_KEY)}catch(e){}save()}
 const mkWritten=(it,i)=>`<p class="mans">${esc(cur.ans[i]||'')||'<span class="note">Left blank</span>'}</p><ul class="mpts">${MKW[it.w].m.map((x,j)=>`<li>${(cur.wm[i]||[])[j]?'✓':'✗'} ${x}</li>`).join('')}</ul>`;

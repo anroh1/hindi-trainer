@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hindi Trainer</title>
-<meta name="claude:search" content="An adaptive Hindi course for English speakers who already speak some Hindi: grammar, reading and writing Devanagari, listening and speaking for family conversation, taught with lessons, spaced reviews and quizzes. Similar to Duolingo or Math Academy."><link rel="preload" as="script" href="lib.js?v=d6250f75ca"><link rel="preload" as="script" href="courses/hindi.js?v=d6250f75ca"><link rel="preload" as="script" href="engine.js?v=d6250f75ca">
+<meta name="claude:search" content="An adaptive Hindi course for English speakers who already speak some Hindi: grammar, reading and writing Devanagari, listening and speaking for family conversation, taught with lessons, spaced reviews and quizzes. Similar to Duolingo or Math Academy."><link rel="preload" as="script" href="lib.js?v=90974ae4d5"><link rel="preload" as="script" href="courses/hindi.js?v=90974ae4d5"><link rel="preload" as="script" href="engine.js?v=90974ae4d5">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="preload" as="style" id="fonts">
 <style>
@@ -34,7 +34,7 @@ html,body{overflow-anchor:none}.card.flow{padding-bottom:55vh}
 .wlist{position:absolute;top:100%;left:0;right:0;max-height:60vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;padding:6px 20px 14px;box-shadow:0 12px 24px rgba(0,0,0,.35);font-weight:400}.wlist[hidden]{display:none}
 .stp{scroll-margin-top:64px;padding:6px 0 18px}.stp+.stp{border-top:1px dashed var(--line);padding-top:18px}
 .pst>summary{cursor:pointer;color:var(--mut);padding:6px 0}.flow.shut .pst{pointer-events:none;opacity:.55}
-.stp .qh{font-weight:700;margin:0 0 8px}.stp h3.ph{margin-top:4px}
+.stp .qh{font-weight:700;margin:0 0 8px}.stp .ql{display:none}.stp h3.ph{margin-top:4px}
 /* panels: each step of a lesson is its own box */
 .card.pl{border:0;padding:0}.card.flow.pl{padding-bottom:55vh}
 .card.pl .top.sticky{margin:0 0 16px;padding:12px 0;border-radius:0}
@@ -197,7 +197,7 @@ i.h1{background:#b7e4c0}i.h2{background:#6fcf87}i.h3{background:#2ea44f}i.h4{bac
 .task.rec{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
 .task .th{display:flex;justify-content:space-between;align-items:center;gap:10px}.task .tt{font-weight:700;color:var(--acc);display:flex;align-items:center;gap:8px}
 .task .ic{font-size:14px}.task .tx{font-size:12px;color:var(--mut);white-space:nowrap}
-.task .note.grv{color:var(--hi)}
+.task .note{display:block}.task .note.grv{color:var(--hi)}
 .task .tsub{display:block;text-transform:uppercase;letter-spacing:.07em;font-size:11px;color:var(--mut);margin-top:10px}
 .task .tname{display:block;margin-top:2px}.task .why{display:block;font-size:14px;color:var(--mut);margin-top:6px}
 h3.sec{font-size:15px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:26px 0 10px}
@@ -230,7 +230,7 @@ body:has(#v-learn.running:not([hidden])) footer{display:none}
 .cc .when{font-size:14px}.cc .when b{white-space:nowrap}.cc .ft{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
 .cc .ubar{margin-top:2px}.cc .tag{font-size:12px;color:var(--acc)}
 .dtime{font-weight:400;font-size:.85em;opacity:.6;margin-left:4px}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.10.1";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.10.1 \u00b7 1 Jan 2027, 18:16";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const sw=navigator.serviceWorker,ver=()=>{if(sw.controller)sw.controller.postMessage('ver')};sw.addEventListener('message',e=>{if(e.data&&e.data.ver&&e.data.ver!=='hn-d6250f75ca'&&window.hnUpdateReady)hnUpdateReady()});sw.addEventListener('controllerchange',ver);ver();const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask();ver()}})}))</script><script src="gistsync.js?v=d6250f75ca"></script>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.10.1";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.10.1 \u00b7 1 Jan 2027, 18:55";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const sw=navigator.serviceWorker,ver=()=>{if(sw.controller)sw.controller.postMessage('ver')};sw.addEventListener('message',e=>{if(e.data&&e.data.ver&&e.data.ver!=='hn-90974ae4d5'&&window.hnUpdateReady)hnUpdateReady()});sw.addEventListener('controllerchange',ver);ver();const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask();ver()}})}))</script><script src="gistsync.js?v=90974ae4d5"></script>
 </head><body>
 <header><h1 id="hh">Exam trainers</h1>
 <div class="meta conly"><span id="countdown"></span><span>XP today <b id="xpday">0</b></span></div>
@@ -272,6 +272,6 @@ body:has(#v-learn.running:not([hidden])) footer{display:none}
 <div id="io" hidden style="width:100%"></div></footer>
 
 <style>#t-courses{display:none!important}</style>
-<script>const CODEV='?v=d6250f75ca';const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
-<script src="hub.js?v=d6250f75ca"></script>
+<script>const CODEV='?v=90974ae4d5';const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
+<script src="hub.js?v=90974ae4d5"></script>
 </body></html>

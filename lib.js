@@ -91,6 +91,12 @@ function overLong(q,raw,p=q){if(q.kind==='multi'&&p===q){for(let i=0;i<q.parts.l
   if(/d/.test(h)&&/^(e|[×x*·]10)/i.test(n.slice(x.length)))return null;
   const d=/d/.test(h)?(x.split('.')[1]||'').length:(x.includes('.')?x.replace('.',''):x.replace(/0+$/,'')).replace(/^0+/,'').length;return d>k?{i:0,h}:null}
 
+// A digit short, and wrong only because of it (6.8 under "3 s.f." when it is 6.88): asked for again, not marked wrong (user, 1 Jan 2027). Only when the digits typed are the answer's own, cut off or rounded.
+function tooShort(q,raw,p=q){if(q.kind==='multi'&&p===q){for(let i=0;i<q.parts.length;i++){const r=tooShort(q,(raw||[])[i],q.parts[i]);if(r)return {...r,i}}return null}
+  if(p.kind!=='dec'||!p.ans||ok1(p,raw))return null;const h=askPrec(q,p),k=parseInt(h);if(!k||!/s/.test(h))return null;const s=normNum(raw),v=decOf(p,s);if(Number.isNaN(v)||v*p.ans<=0)return null;
+  const d=/^\d*\.?\d*/.exec(s.replace(/^[-+]/,''))[0].replace('.','').replace(/^0+/,'').length;if(d<2||d>=k)return null;
+  const a=Math.abs(p.ans),u=10**(Math.floor(Math.log10(a)+1e-12)-d+1),n=Math.abs(v)/u;return [Math.floor(a/u+1e-9),Math.round(a/u)].some(x=>Math.abs(x-n)<1e-6)?{i:0,h,few:1}:null}
+
 // The answer shown is rounded as the hint (or the question's own words) asks, and so is the last line of the working that gives it.
 // The rest of the working is fitSteps' job. Rounded from the true answer, not from the shown one, so nothing is rounded twice.
 // Too few digits get their zeros (11 under "3 s.f." is shown as 11.0), except where no hint is shown (whole-number kinds) and for fractions.
