@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hindi Trainer</title>
-<meta name="claude:search" content="An adaptive Hindi course for English speakers who already speak some Hindi: grammar, reading and writing Devanagari, listening and speaking for family conversation, taught with lessons, spaced reviews and quizzes. Similar to Duolingo or Math Academy."><link rel="preload" as="script" href="lib.js?v=22ae784f19"><link rel="preload" as="script" href="courses/hindi.js?v=22ae784f19"><link rel="preload" as="script" href="engine.js?v=22ae784f19">
+<meta name="claude:search" content="An adaptive Hindi course for English speakers who already speak some Hindi: grammar, reading and writing Devanagari, listening and speaking for family conversation, taught with lessons, spaced reviews and quizzes. Similar to Duolingo or Math Academy."><link rel="preload" as="script" href="lib.js?v=c618e3469b"><link rel="preload" as="script" href="courses/hindi.js?v=c618e3469b"><link rel="preload" as="script" href="engine.js?v=c618e3469b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="preload" as="style" id="fonts">
 <style>
@@ -12,7 +12,7 @@
    TYPE: Hanken Grotesk throughout; JetBrains Mono only for bit patterns and answers
    LAYOUT: one 860px working column; the schematic scrolls inside a full-width band */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#ececea);--plane:light-dark(#e6e6e2,#2a2a28);--line:light-dark(#c4c4be,#45453f);--mut:light-dark(#5b5b57,#a3a39d);--yel:#ffe600;--bad:light-dark(#b3261e,#ff8a80);--good:light-dark(#1d6b38,#7fd69b)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark] img[src^="fig"]{filter:invert(.9) hue-rotate(180deg)}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
@@ -230,7 +230,7 @@ body:has(#v-learn.running:not([hidden])) footer{display:none}
 .cc .when{font-size:14px}.cc .when b{white-space:nowrap}.cc .ft{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
 .cc .ubar{margin-top:2px}.cc .tag{font-size:12px;color:var(--acc)}
 .dtime{font-weight:400;font-size:.85em;opacity:.6;margin-left:4px}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.10.1";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.10.1 \u00b7 1 Jan 2027, 20:01";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const sw=navigator.serviceWorker,ver=()=>{if(sw.controller)sw.controller.postMessage('ver')};sw.addEventListener('message',e=>{if(e.data&&e.data.ver&&e.data.ver!=='hn-22ae784f19'&&window.hnUpdateReady)hnUpdateReady()});sw.addEventListener('controllerchange',ver);ver();const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask();ver()}})}))</script><script src="gistsync.js?v=22ae784f19"></script>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.10.1";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.10.1 \u00b7 1 Jan 2027, 23:55";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const sw=navigator.serviceWorker,ver=()=>{if(sw.controller)sw.controller.postMessage('ver')};sw.addEventListener('message',e=>{if(e.data&&e.data.ver&&e.data.ver!=='hn-c618e3469b'&&window.hnUpdateReady)hnUpdateReady()});sw.addEventListener('controllerchange',ver);ver();const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask();ver()}})}))</script><script src="gistsync.js?v=c618e3469b"></script>
 </head><body>
 <header><h1 id="hh">Exam trainers</h1>
 <div class="meta conly"><span id="countdown"></span><span>XP today <b id="xpday">0</b></span></div>
@@ -272,6 +272,6 @@ body:has(#v-learn.running:not([hidden])) footer{display:none}
 <div id="io" hidden style="width:100%"></div></footer>
 
 <style>#t-courses{display:none!important}</style>
-<script>const CODEV='?v=22ae784f19';const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
-<script src="hub.js?v=22ae784f19"></script>
+<script>const CODEV='?v=c618e3469b';const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
+<script src="hub.js?v=c618e3469b"></script>
 </body></html>

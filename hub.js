@@ -67,6 +67,7 @@ return {render:show,pull,open,news,esc};
 // A new version is on the device: load it by itself (the user, 1 Jan 2027) as soon as nothing is open and the screen has been left alone for 2 s (our choice). Half-done tasks are kept, but a typed answer isn't, so never
 // inside one. If a reload didn't bring the new version, say so with the old notice instead of reloading again and again.
 {let used=0,on=false;for(const e of ['pointerdown','keydown','scroll','touchmove','wheel'])addEventListener(e,()=>{used=Date.now()},{passive:true,capture:true});
+setInterval(()=>{if(!document.hidden&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})},3e5);   // an app left on screen looks for a new version too (5 min, our choice)
 HUB.update=show=>{if(on)return;on=true;let last=0;try{last=+sessionStorage.getItem('upd-at')||0}catch(e){}if(Date.now()-last<3e5){show();return}
   const t=setInterval(()=>{if(document.hidden||Date.now()-used<2000||typeof cur!=='undefined'&&cur||typeof writing!=='undefined'&&writing||document.querySelector('dialog[open]'))return;
     clearInterval(t);try{sessionStorage.setItem('upd-at',Date.now())}catch(e){show();return}location.reload()},500)}}
