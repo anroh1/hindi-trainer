@@ -67,7 +67,7 @@ function ok1(q,raw){
   if(q.kind==='txt')return s.toUpperCase()===String(q.ans).replace(/\s/g,'').toUpperCase();
   const v=decOf(q,s);if(Number.isNaN(v))return false;
   if(q.dp!=null)return Math.abs(v-q.ans)<=.5*10**-q.dp*(1+1e-6)+1e-12;
-  return Math.abs(v-q.ans)<=(q.tol||0)*Math.abs(q.ans)+1e-9;
+  return Math.abs(v-q.ans)<=(q.tol||0)*Math.abs(q.ans)+(q.ans?Math.min(1e-9,Math.abs(q.ans)*1e-6):1e-9);   // a fixed 1e-9 marked any tiny number right when the answer was tinier still (1.6e-19 C)
 }
 function grade(q,raw){if(q.kind==='multi'){const r=q.parts.map((p,i)=>ok1(p,(raw||[])[i]));return {ok:r.every(Boolean),parts:r}}return {ok:ok1(q,raw)}}
 

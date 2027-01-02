@@ -327,6 +327,9 @@ function xpDays(){return Object.fromEntries(Object.entries(S.dx||{}).map(([k,v])
 // course card on Learn: the first press lists the sections, the second (or pressing a section) opens the Course page, as on Math Academy
 let CSIDE=false,CUNIT=null;
 const secList=(g=stageNow())=>`<ol class="csec">${Object.keys(STR).map(k=>{const ts=STL[g].filter(t=>t.s===k),n=ts.filter(t=>learned(t.id)).length;return ts.length?`<li><button data-a="csec" data-s="${secKey(k,g)}"><span class="cs1"><span>${STR[k]}</span><span class="uc">${n}/${ts.length}</span></span><span class="ubar"><i style="width:${n/ts.length*100}%"></i></span></button></li>`:''}).join('')}</ol>`;
+// right answers typed and picked, apart (same doc), from the saved past sessions; answers from before the format was saved are left out
+function fmtHTML(){const n=[0,0],k=[0,0];for(const r of S.past||[])for(const i of r.items||[])if(i.f===0||i.f===1){n[i.f]++;if(i.ok)k[i.f]++}
+  const L=[[1,MOD.lang?'Typed or spoken':'Typed'],[0,'Multiple choice']].filter(([f])=>n[f]);return L.length?`<section><span class="cap">Right answers</span><div class="act4">${L.map(([f,l])=>`<div><b>${Math.round(100*k[f]/n[f])}%</b><span>${l}</span></div>`).join('')}</div></section>`:''}
 function sideHTML(){const G=stageNow(),m=xpDays(),today=mid(Date.now()),n=STL[G].filter(x=>learned(x.id)).length,pct=Math.floor(n/STL[G].length*100),d=EXAM-Date.now();
   let cs=0;for(let t=today;m[dk(t)];t=addD(t,-1))cs++;if(!cs)for(let t=addD(today,-1);m[dk(t)];t=addD(t,-1))cs++;
   const first=Math.min(today,...Object.keys(m).map(dayT));let ls=0,run=0;for(let t=first;t<=today;t=addD(t,1)){run=m[dk(t)]?run+1:0;ls=Math.max(ls,run)}
@@ -340,7 +343,7 @@ function sideHTML(){const G=stageNow(),m=xpDays(),today=mid(Date.now()),n=STL[G]
   <section><span class="cap">Today</span><div class="tday"><div class="tbar"><i style="width:${Math.min(100,tx/GOAL*100)}%"></i></div><span>${tx}/${GOAL} XP</span></div></section>
   <section><span class="cap">This week</span><b>${wt} XP</b><div class="wkc"><div class="wky" aria-hidden="true"><span>${wtop}</span><span>${wtop/2}</span><span>0</span></div><div class="week">${wk.map((x,i)=>`<div title="${x} XP"><i style="height:${x/wtop*100}%"${i===dow?' class="now"':''}></i></div>`).join('')}</div><div class="wkd" aria-hidden="true">${[...'MTWTFSS'].map(x=>`<span>${x}</span>`).join('')}</div></div></section>
   <section><span class="cap">Activity</span><div class="act4"><div><b>${cs}</b><span>Current streak</span></div><div><b>${ls}</b><span>Longest streak</span></div><div><b>${avg}</b><span>Avg daily XP</span></div></div>
-    <div class="heatwrap"><div class="hm">${months.map(x=>`<span>${x}</span>`).join('')}</div><div class="heat" role="img" aria-label="Daily XP over the last six weeks">${heat}</div><div class="hl">Less <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> More</div></div></section></div>`}
+    <div class="heatwrap"><div class="hm">${months.map(x=>`<span>${x}</span>`).join('')}</div><div class="heat" role="img" aria-label="Daily XP over the last six weeks">${heat}</div><div class="hl">Less <i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i> More</div></div></section>${fmtHTML()}</div>`}
 // Learn list: lessons first, then reviews, each oldest first. A lesson's time is when it opened up
 // (its last prerequisite was learned, or it was un-mastered); a review's is when it fell due.
 // At most LIST_CAP items: up to 3 lessons when reviews are due, the rest reviews; spare slots go to the other kind.
@@ -423,8 +426,26 @@ const toText=t=>{if(t.type==='number'){const v=t.value;t.type='text';if(document
 const putIn=(e,v)=>{if(!plainNum(String(v??'')))toText(e);e.value=v};   // put an answer back into its box
 if(IOS_IN){for(const k of ['keydown','paste'])document.addEventListener(k,e=>{if(e.target.dataset?.num)toText(e.target)},true);
   document.addEventListener('focusout',e=>{const t=e.target;if(t.dataset?.num&&t.type==='text'&&plainNum(t.value))setTimeout(()=>{if(document.activeElement!==t)t.type='number'},0)})}
+// Exam courses: multiple choice with one number as its answer is typed instead (the user's recall-first doc, 2 Jan 2027). Left alone: questions where another number could be right too.
+// A course whose real exam is multiple choice (MOD.mock.mc) keeps it in its mock (k.g0).
+const NUM_SHOW=/^(about |roughly )?([−-]?\d+(?:\.\d+)?)(?:\s*×\s*10<sup>([−-]?\d+)<\/sup>)?\s*(%|°C|[A-Za-zΩμµ]{1,3}(?:\/s)?)?$/,NUM_NOT=/which of|could be|trigger level/i;
+function asNum(q){if(q.kind!=='mcq'||q.why||NUM_NOT.test(q.q))return q;const m=NUM_SHOW.exec(String(q.show).replace(/&nbsp;/g,' ').trim());if(!m||q.ch.filter(c=>/\d/.test(c)).length<2)return q;
+  const n=x=>+x.replace('−','-'),v=n(m[2])*(m[3]?10**n(m[3]):1),{kind,ch,ans,steps,show,q:t,...o}=q;return num(t+(m[4]?` <span class="note">(in ${m[4]})</span>`:''),v,steps,{...o,showAs:show,...(Number.isInteger(v)&&!m[3]?/about/i.test(t+show)?{tol:.02}:{}:{tol:.005})})}
+if(!MOD.lang)for(const t of T)for(const k of t.kp){const g=k.g,gi=k.gi;if(!g)continue;k.g0=g;k.g=Object.assign((...a)=>asNum(g(...a)),g,g.gi?{gi:(...a)=>asNum(g.gi(...a))}:{});if(gi)k.gi=(...a)=>asNum(gi(...a))}
+// Question first, options after (same doc): multiple choice in reviews and quizzes. Exam courses wait for the button; languages also show them after OPT_S seconds.
+// q.sh = when they were shown, kept with the question, so they stay on going back or reopening. Shown at once when the question can't be answered without them.
+const OPT_S=4,OPT_KEY='et-optnow',OPT_NOW=/which of|which (statement|description|labelling|combination|pair)|which (one )?(is|are) (?!the\b)|which (needs|app)\b|could (be|cause)|trigger level|of the following|\b(is|what is|are) true\b|true of|does neither/i;
+const optNow=()=>{try{return localStorage.getItem(OPT_KEY)==='1'}catch(e){return false}};
+function optHide(q){const c=cur;if(q.kind!=='mcq'||q.sh||q.vo||!c||c.fb||c.done||c.type!=='review'&&c.type!=='quiz'||optNow())return false;
+  const id=q.sib||(c.type==='quiz'?c.items[c.i]?.id:c.id);if(MOD.lang&&(!id||!hasProd(id)&&!TOP[id].vocab||globalThis.VX?.spk?.(q,id)))return false;
+  return !q.ch.some(x=>/<(svg|img)/.test(x))&&!q.ch.every(x=>/^(true|false|yes|no)\b.{0,2}$/i.test(x))&&!OPT_NOW.test(q.q.replace(/<svg[\s\S]*?<\/svg>/g,'').replace(/<[^>]+>/g,''))}
+const optHTML=q=>`<div class="opts" role="group">${q.ch.map((c,j)=>`<button class="opt" data-a="opt" data-j="${j}" aria-pressed="false" aria-keyshortcuts="${j+1}"><kbd>${j+1}</kbd>${c}</button>`).join('')}</div>`;
+function optShow(auto){const c=cur,b=document.querySelector('#run [data-a=optsh]');if(!b||!c)return;const q=c.type==='quiz'?c.items[c.i].q:c.qs[c.i];q.sh=Date.now();b.outerHTML=optHTML(q);save();if(!auto)document.querySelector('#run .stp.now .opt, #run .card .opt')?.focus({preventScroll:true})}
+const optAt=(q,t)=>Math.max(t||0,q.sh||0);
+let optT=0;function optTimer(){clearTimeout(optT);const b=MOD.lang&&document.querySelector('#run [data-a=optsh]');if(b)optT=setTimeout(()=>{if(b.isConnected)optShow(1)},OPT_S*1e3)}
+function optBtn(){const b=$('#t-opts');if(b)b.textContent='Options: '+(optNow()?'at once':'after the question')}
 function qBlock(q,i){let h=`<div class="q">${q.q}</div>`;const eg=x=>[(MOD.lang?'':egOf(q))||x&&'numbers only',x].filter(Boolean).join(' · '),pr=q.kind==='multi'&&!precSaid(q.q)?q.parts.map(p=>precSaid(p.label)?'':hintOf(q,p)):[],one=pr.length&&pr.every(x=>x===pr[0])?pr[0]:'',pq=q.dp!=null||!precSaid(q.q)?hintOf(q):'';
-  if(q.kind==='mcq')h+=`<div class="opts" role="group">${q.ch.map((c,j)=>`<button class="opt" data-a="opt" data-j="${j}" aria-pressed="false" aria-keyshortcuts="${j+1}"><kbd>${j+1}</kbd>${c}</button>`).join('')}</div>`;
+  if(q.kind==='mcq')h+=optHide(q)?'<button class="btn go" data-a="optsh">Show options</button>':optHTML(q);
   else if(q.kind==='multi')h+=`<div class="parts">${q.parts.map((p,j)=>`<label>${p.label} <input type="${numIn(p)}" id="in${j}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false">${pr[j]&&!one?` <span class="note">${pr[j]}</span>`:''}</label>`).join('')}</div>${eg(one)?`<p class="note">${eg(one)}</p>`:''}`;
   else h+=`<input type="${numIn(q)}" id="in0" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false" aria-label="Your answer" placeholder="${q.ph??(q.kind==='bin'?'binary':q.kind==='hex'?'hex':q.kind==='txt'?'answer':'number')}">${eg(pq)?` <span class="note">${eg(pq)}</span>`:''}`;
   return h}
@@ -448,7 +469,7 @@ async function copyText(t,btn,msg){try{await navigator.clipboard.writeText(t);bt
 // q.why (optional) {wrong option: html}: what that particular wrong pick means, shown above the worked solution
 function fbHTML(q,g,raw,id=cur&&cur.id){const y=yours(q,raw??lastRaw);return `<div class="fb ${g.ok?'ok':'no'}" role="status" tabindex="-1"><h4>${g.ok?'Correct':'Not quite'}</h4>${y!=null?`<div>Your answer: <span class="m">${yoursH(q,raw??lastRaw)}</span></div>`:''}<div class="ansl">Answer: ${ansH(q)}</div>${ext('fb',q)}${!g.ok&&q.why&&y&&q.why[y]?`<p class="why">${q.why[y]}</p>`:''}${g.ok?`<details><summary>Worked solution</summary>${stepsHTML(q.steps)}</details>`:`${stepsHTML(q.steps)}${vizHTML(q.viz,'Watch this question worked through')}`}${fbTools(q,raw??lastRaw,id,g.ok)}</div>`}
 // A lesson is a stack of panels (explanation, example, then one per question), like Math Academy's lesson page.
-const ansH=q=>q.kind==='multi'?q.parts.map(p=>`<span class="ap">${p.label}: <span class="m">${p.show}</span></span>`).join(''):`<span class="m">${q.show}</span>`;
+const ansH=q=>q.kind==='multi'?q.parts.map(p=>`<span class="ap">${p.label}${/=\s*$/.test(p.label)?'':':'} <span class="m">${p.show}</span></span>`).join(''):`<span class="m">${q.show}</span>`;
 function exHTML(q,kv){return `<div class="ex pan"><h3 class="ph">Example</h3><div class="q">${q.q}</div><div class="exl">Explanation</div>${stepsHTML(q.steps)}<div class="ansl">Answer: ${ansH(q)}</div>${ext('fb',q)}</div>${vizHTML(q.viz||kv)}`}
 function pips(c,w){return `<span class="pips" aria-label="${c} correct in a row, ${w} mistakes">${[0,1].map(i=>`<i class="${i<c?'on':''}"></i>`).join('')}${[...Array(Math.max(3,w)).keys()].map(i=>`<i class="${i<w?'x':''}" style="${i<w?'':'border-color:var(--line)'}"></i>`).join('')}</span>`}
 // EXT: optional extensions from a course layer (lang.js): teach(kp) → html under a part's explanation, fb(q) → html under an answer
@@ -463,7 +484,8 @@ const teachIn=(t,k,ex)=>`<div class="pan"><h3 class="ph">${t.kp.length>1?`Part $
 const PAST_KEY=KEY+'-past',PAST_CAP=40;
 const pastAll=()=>S.past||(S.past=[]);
 {try{const old=JSON.parse(localStorage.getItem(PAST_KEY)||'[]');if(old.length){const have=new Set(pastAll().map(r=>r.t));S.past=[...pastAll(),...old.filter(r=>!have.has(r.t))].sort((x,y)=>x.t-y.t).slice(-PAST_CAP);save();if((JSON.parse(localStorage.getItem(KEY)||'{}').past||[]).length)localStorage.removeItem(PAST_KEY)}}catch(e){}}
-function pastRec(c,kp,q,ok){const now=Date.now();(c.rec=c.rec||[]).push({kp,ok,at:now,dt:now-(c.tl||now),q:q.q+pastOpts(q,lastRaw),fb:noTools(c.fb)})}
+const ansF=q=>q.kind!=='mcq'||q.vo?1:0;   // 1 typed or spoken, 0 picked
+function pastRec(c,kp,q,ok){const now=Date.now();(c.rec=c.rec||[]).push({kp,ok,at:now,dt:now-(c.tl||now),f:ansF(q),q:q.q+pastOpts(q,lastRaw),fb:noTools(c.fb)})}
 function pastSave(c,k){if(c.type==='lesson')lpDrop(c.id);if(!c.rec||!c.rec.length)return;const L=pastAll(),t=S.log[S.log.length-1].t;L.push({t,t0:c.t0,k,id:c.id,items:c.rec,need:c.need});
   while(L.length>PAST_CAP)L.shift()}
 const fmtEl=ms=>{const s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${String(m).padStart(2,'0')}m`:`${m}m ${String(s%60).padStart(2,'0')}s`};
@@ -502,7 +524,7 @@ function lessonLeft(c){const t=TOP[c.id],k=t.kp[c.k],it=kpItems(k);let out=[];if
 const revMiss=c=>c.res.filter((ok,i)=>!ok&&!c.qs[i].sib).length;
 function reviewLeft(c){const N=c.need||REV_NEED,W=c.wl||REV_NEED,n=c.res.filter(Boolean).length,w=revMiss(c);if(c.fb)return n>=N||w>=W?0:N-n;return Math.max(0,N-n-1)}
 function syncFlags(){if((S.flags||[]).length)document.querySelectorAll('[data-a=flag]').forEach(b=>{const f=FBQ[+b.dataset.fi];if(!f||!S.flags.some(z=>z.id===f.id))return;const q=qRec('',f.id,f.q,f.raw).q,x=S.flags.find(z=>z.id===f.id&&z.q===q);if(x){b.dataset.ft=x.t;b.setAttribute('aria-pressed',String(!x.undone))}})}
-function focusIn(){const e=$('#in0')||document.querySelector('.opt');if(e)e.focus({preventScroll:false})}
+function focusIn(){const e=$('#in0')||document.querySelector('.opt, #run [data-a=optsh]');if(e)e.focus({preventScroll:false})}
 
 // ---------- visualisations ----------
 const VT=new Set(),RM=matchMedia('(prefers-reduced-motion: reduce)').matches,SMO=RM?'auto':'smooth';
@@ -583,7 +605,7 @@ function render1(){renderNext();const r=$('#run');if(!cur){r.innerHTML='';return
   else if(c.type==='past'){r.innerHTML=pastHTML(c.rec,c.xp)}
   else if(c.type==='msg'){r.innerHTML=`<div class="card"><h3 style="margin-top:0">${c.h}</h3><p>${c.p}</p><button class="btn go" data-a="done">Continue</button></div>`}
   if(cur&&cur.fb&&lastRaw!=null){const rv=lastRaw;if(Array.isArray(rv))rv.forEach((v,j)=>{const e=$('#in'+j);if(e){putIn(e,v);e.readOnly=true}});else if($('#in0')){putIn($('#in0'),rv);$('#in0').readOnly=true}else{const o=document.querySelector(`.opt[data-j="${rv}"]`);if(o)o.setAttribute('aria-pressed','true');markOpts(cur.type==='review'?cur.qs[cur.i]:cur.q)}const n=document.querySelector('[data-a=lnext],[data-a=rnext],[data-a=dnext],[data-a=dmore],[data-a=xnext]');if(n){if(cur.lok===false&&(cur.type==='lesson'||cur.type==='review'))document.querySelector('.stp.now .fb')?.focus({preventScroll:true});else n.focus({preventScroll:true});flowScroll();if((cur.type==='lesson'||cur.type==='review')&&cur._cont!==cur._act){cur._cont=cur._act;toContinue(n)}return}}
-  if(!flowScroll())setTimeout(focusIn,0);else setTimeout(()=>{const e=$('#in0')||document.querySelector('.stp.now .opt');if(e)e.focus({preventScroll:true})},0)}
+  if(!flowScroll())setTimeout(focusIn,0);else setTimeout(()=>{const e=$('#in0')||document.querySelector('.stp.now .opt, .stp.now [data-a=optsh]');if(e)e.focus({preventScroll:true})},0)}
 // a right answer: bring the Continue button into view (a wrong one stays put, so the solution can be read from the top)
 function toContinue(n){requestAnimationFrame(()=>{let b=n.getBoundingClientRect().bottom+24-innerHeight;const f=document.querySelector('.stp.now .fb.no'),h=document.querySelector('.top.sticky');if(f)b=Math.min(b,f.getBoundingClientRect().top-(h?h.offsetHeight:0)-12);if(b>0)window.scrollTo({top:scrollY+b,behavior:SMO})})}
 function markOpts(q){document.querySelectorAll('#run .opt').forEach(o=>{o.disabled=true;if(!q||q.kind!=='mcq')return;if(+o.dataset.j===q.ans)o.classList.add('ok');else if(o.getAttribute('aria-pressed')==='true')o.classList.add('no')})}
@@ -601,7 +623,7 @@ function flowScroll(){const c=cur;if(c)syncFlags();if(!c||(c.type!=='lesson'&&c.
     requestAnimationFrame(()=>{const a2=document.querySelector('#run .stp.now');if(!a2)return;const H=innerHeight,top=a2.getBoundingClientRect().top+scrollY,peek=clamp(H-a2.offsetHeight-24,170,H*.42);
     window.scrollTo({top:Math.max(0,top-peek),behavior:first?'auto':SMO})})}/* after an answer the page stays put */return true}
 
-{const _r=render;render=function(){clearViz();_r();mountViz();shownAt=Date.now();if(dirty&&!tries&&!writing&&db&&db.merges&&!inTask())later(500)}}   // a task just ended: send it now
+{const _r=render;render=function(){clearViz();_r();mountViz();shownAt=Date.now();optTimer();if(dirty&&!tries&&!writing&&db&&db.merges&&!inTask())later(500)}}   // a task just ended: send it now
 function quizSummary(){const c=cur,n=c.res.filter(Boolean).length;return `<div class="card"><h3 style="margin-top:0">${c.label||'Quiz'}: ${n} / ${c.items.length}</h3><p class="note">${c.timeout?'Time ran out. ':''}${n<c.items.length?(n/c.items.length<QUIZ_PASS?'Under 80%: review what you missed, then take it again.':'Next: review what you missed.'):''}</p>${c.items.map((it,i)=>{return `<div class="card"><div class="top"><span>${i+1}. ${TOP[it.id].n}</span></div><div class="q">${it.q.q}</div>${fbHTML(it.q,{ok:c.res[i]},(c.raw||[])[i]??'',it.id).replace('<h4>Not quite','<h4>'+(qzNone(c.raw?.[i])?'Not answered':'Not quite'))}</div>`}).join('')}<button class="btn go" data-a="done">Done</button></div>`}
 function clockTick(){const e=$('#clock');if(!e||!cur||cur.type!=='quiz')return;if(document.hidden)return;const l=cur.end-Date.now();if(l<=0){cur.timeout=true;finishQuiz();return}e.textContent=`${Math.floor(l/6e4)}:${String(Math.floor(l%6e4/1e3)).padStart(2,'0')}`}
 
@@ -634,13 +656,15 @@ function covDone(c,k){return covNs(k).every((n,i)=>(c.cov[i]||0)>=n)}
 const hasProd=id=>typeof lgProd==='function'&&lgProdTopic(id);
 // a course with its own language layer (Japanese) may have no lgReady
 const shownFirst=(q,c)=>typeof lgReady!=='function'||lgReady(q,c);
-function prodQ(gen,c,id){if(hasProd(id))for(let i=0;i<14;i++){const q=lgProd(gen(),id);if(q&&shownFirst(q,c)&&!(c.seen||(c.seen=[])).includes(qId(q))&&(i>8||!clash(c,q)))return qShown(c,q)}return freshQ(gen,c)}
+// a question as a typed one, or null. Word lessons: only "Meaning → word" (lang.js lgWordProd), in reviews and quizzes
+const typesWord=id=>!!TOP[id].vocab&&typeof lgWordProd==='function',asProd=(q,id)=>hasProd(id)?lgProd(q,id):typesWord(id)?lgWordProd(q):null;
+function prodQ(gen,c,id){if(hasProd(id)||typesWord(id))for(let i=0;i<14;i++){const q=asProd(gen(),id);if(q&&shownFirst(q,c)&&!(c.seen||(c.seen=[])).includes(qId(q))&&(i>8||!clash(c,q)))return qShown(c,q)}return freshQ(gen,c)}
 // two separate days with every produced answer right, before a topic's reviews may spread out
 const PROD_DAYS=2,PROD_REP=2,dayKey=t=>new Date(t).toLocaleDateString('sv'),prodHeld=id=>hasProd(id)&&(S.t[id]?.pd||[]).length<PROD_DAYS&&canProd(id);
 // The build works this out for the whole course (precompute.js); without its list each lesson is tried the first time it matters.
 const CANP=PRODS?Object.fromEntries(T.map(t=>[t.id,PRODS.has(t.id)])):{};function canProd(id){if(!(id in CANP)){CANP[id]=false;for(const k of TOP[id].kp){for(let i=0;i<10&&!CANP[id];i++){try{if(lgProd(k.g(),id))CANP[id]=true}catch(e){}}}}return CANP[id]}
 function prodNote(c,q,ok){if(q.prod){c.pr=(c.pr||0)+1;if(!ok||q._cue)c.prX=(c.prX||0)+1}}
-function prodDone(c){if(!c.pr||c.prX)return;const s=st(c.id),d=dayKey(Date.now());s.pd=[...new Set([...(s.pd||[]),d])].slice(-PROD_DAYS)}
+function prodDone(c){if(!c.pr||c.prX||!hasProd(c.id))return;const s=st(c.id),d=dayKey(Date.now());s.pd=[...new Set([...(s.pd||[]),d])].slice(-PROD_DAYS)}
 // Retrieve first, hint second: the first letter of a gap appears only after a try that didn't match (which may be another good word) or an empty Check. Right after that counts, but not as a clean production.
 const cueOn=q=>{if(q.cue&&!q._cue){q._cue=1;q.q=q.q.replaceAll('<span class="cl" hidden>','<span class="cl">')}return q};
 function cueUp(q,raw){if(!q.cue||q._cue)return false;cueOn(q);document.querySelectorAll('#run .stp.now .cl').forEach(e=>{e.hidden=false});let n=$('#pnear');if(!n){$('#in0').insertAdjacentHTML('afterend','<span class="note" id="pnear" role="status"></span>');n=$('#pnear')}const bad=raw?prodWrong(q,raw):[];n.textContent=bad.length?` Check ${bad.join(' and ')}. The rest is right.`:' Try again: it starts with the letter shown.';$('#in0').focus();return true}
@@ -653,7 +677,7 @@ function askAgain(q,raw){if(!q.prod)return false;if(q._near||!prodNear(q,raw))re
 const dayNo=()=>Math.floor(Date.now()/DAY),iqKey=(id,k)=>TOP[id].vocab?0:k;
 function itemQ(c,id,k,prod){const K=TOP[id].kp[k],it=kpItems(K),gi=kpGi(K);if(!it||!gi)return null;const key=iqKey(id,k),v=S.t[id]?.iq?.[key]||{},used=c.iqs||(c.iqs=[]),free=it.map((_,i)=>i).filter(i=>!used.includes(key+':'+i));if(!free.length)return null;
   const ord=shuf(free).sort((a,b)=>(v[a]||0)-(v[b]||0));
-  for(const i of ord.slice(0,6)){let q=gi(it[i],1);if(prod&&hasProd(id))q=lgProd(q,id)||q;if(clash(c,q))continue;used.push(key+':'+i);q.iq=[id,key,i];return qShown(c,q)}
+  for(const i of ord.slice(0,6)){let q=gi(it[i],1);if(prod)q=asProd(q,id)||q;if(clash(c,q))continue;used.push(key+':'+i);q.iq=[id,key,i];return qShown(c,q)}
   return null}
 function itemMark(q,ok){if(!q.iq)return;const [id,k,i]=q.iq,s=S.t[id];if(!s)return;const z=s.iq=s.iq||{};(z[k]=z[k]||{})[i]=ok&&!q.back?dayNo():0}
 // question i of a review. All but the second are produced. Some come from learned sibling lessons, so forms that get confused sit side by side and the rule has to be chosen.
@@ -767,7 +791,7 @@ function startReview(id){if(quizDue()){startQuiz();return}if(lpWas('review')?.c.
   cur={type:'review',id,qs:[],i:0,res:[],kps,hist:[],segs:[],seen:[],t0:Date.now(),tl:Date.now(),rec:[],need,wl:revWL(need),early:!isDue(id)&&!S.remed.includes(id)?1:0,due0:T.filter(x=>x.id!==id&&isDue(x.id)).map(x=>x.id)};cur.qs=[...Array(need).keys()].map(i=>reviewQ(cur,i));render()}
 function startQuiz(){if(lpBack2('quiz'))return;let pool=T.filter(x=>learned(x.id));if(!pool.length){cur={type:'msg',h:'Nothing to quiz yet',p:'Learn a few skills first. Quizzes only cover what you have learned.'};render();return}
   const n=Math.min(QUIZ_N,Math.max(4,pool.length));const items=[];const w=x=>1/(1+(S.t[x.id].rep||0));
-  const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4){const qc={};let q;for(let t=0;t<20;t++){q=pick(pk.kp).g();if(hasProd(pk.id)&&canProd(pk.id))for(let u=0,p=null;u<10&&!p&&q.kind==='mcq';u++){p=lgProd(q,pk.id);q=p||pick(pk.kp).g()}if(!items.slice(-RECENT).some(x=>sameItem(x.q,q)))break}items.push({id:pk.id,q:cueOn(q)})}}
+  const bag=shuf(pool);while(items.length<n){let tot=bag.reduce((a,x)=>a+w(x),0),r=Math.random()*tot,pk=bag[0];for(const x of bag){r-=w(x);if(r<=0){pk=x;break}}if(items.filter(i=>i.id===pk.id).length<(pool.length<n?2:1)||pool.length<4){const qc={};let q;for(let t=0;t<20;t++){q=pick(pk.kp).g();if(hasProd(pk.id)?canProd(pk.id):typesWord(pk.id))for(let u=0,p=null;u<10&&!p&&q.kind==='mcq';u++){p=asProd(q,pk.id);q=p||pick(pk.kp).g()}if(!items.slice(-RECENT).some(x=>sameItem(x.q,q)))break}items.push({id:pk.id,q:cueOn(q)})}}
   cur={type:'quiz',items,i:0,res:[],t0:Date.now(),end:Date.now()+12*6e4};clearInterval(tick);tick=setInterval(clockTick,1000);render()}
 // scheduled quiz (20 Dec 2026): one comes due after every QUIZ_XP earned since the last quiz (needs 5 mastered skills).
 // While it's due it is the only task: lessons and reviews wait until it's done. There is no optional quiz any more.
@@ -780,12 +804,12 @@ const quizAgain=(l=lastQuiz())=>!!l?.n&&l.ok/l.n<QUIZ_PASS;
 const quizDue=()=>nLearned()>=5&&(quizAgain()||xpSinceQuiz()>=QUIZ_XP)&&!quizRevs().length;
 // Answers can be changed until the quiz is submitted, and a question left blank is passed over by moving on (user, 1 Jan 2027). Each is kept and marked as it is left; nothing is shown until the end.
 const qzNone=v=>!String(v??'').replace(/,/g,'').trim(),qzBlank=c=>c.items.map((_,i)=>i).filter(i=>qzNone(c.raw?.[i]));
-function qzKeep(c){if(c.ask||c.done||!c.items[c.i])return;const q=c.items[c.i].q;let v;try{v=readAns(q)}catch(e){return}c.raw=c.raw||[];const first=qzNone(c.raw[c.i]);c.raw[c.i]=v;c.res[c.i]=!qzNone(v)&&!!grade(q,v).ok;if(first&&!qzNone(v)&&!c.res[c.i])rushed(c,shownAt)}
+function qzKeep(c){if(c.ask||c.done||!c.items[c.i])return;const q=c.items[c.i].q;let v;try{v=readAns(q)}catch(e){return}c.raw=c.raw||[];const first=qzNone(c.raw[c.i]);c.raw[c.i]=v;c.res[c.i]=!qzNone(v)&&!!grade(q,v).ok;if(first&&!qzNone(v)&&!c.res[c.i])rushed(c,optAt(q,shownAt))}
 function qzFill(c){const v=c.raw?.[c.i];if(qzNone(v))return;if(c.items[c.i].q.kind==='mcq'){const o=document.querySelector(`#run .opt[data-j="${v}"]`);if(o)o.setAttribute('aria-pressed','true')}else if(Array.isArray(v))v.forEach((x,j)=>{const e=$('#in'+j);if(e)putIn(e,x)});else if($('#in0'))putIn($('#in0'),v)}
 function finishQuiz(){const c=cur;if(c.done)return;qzKeep(c);clearInterval(tick);c.raw=c.raw||[];c.res=c.items.map((_,i)=>!!c.res[i]);c.done=true;
   c.items.forEach((it,i)=>{if(!c.res[i])noteMiss('quiz',it.id,it.q,c.raw[i]);if(!learned(it.id))return;if(c.res[i]){rep(it.id,it.q.kind==='mcq'?.5:RAW_PASS,.5);S.t[it.id].cond=0}else if(S.t[it.id].cond)unmaster(S.t[it.id]);else{rep(it.id,-.5,0);addRemed(it.id)}});
   {const nr=c.res.filter(Boolean).length;addLog('quiz',null,nr,XP.quizQ*nr+(nr===c.items.length?XP.perfect:0)-rushPen(c));S.log[S.log.length-1].n=c.items.length}
-  {const now=Date.now(),fx=noTools;pastSave({t0:c.t0||now,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:!!c.res[i],at:now,dt:0,q:it.q.q+pastOpts(it.q,c.raw[i]??''),fb:fx(fbHTML(it.q,{ok:!!c.res[i]},c.raw[i]??'',it.id))}))},'quiz')}save();render()}
+  {const now=Date.now(),fx=noTools;pastSave({t0:c.t0||now,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:!!c.res[i],at:now,dt:0,f:ansF(it.q),q:it.q.q+pastOpts(it.q,c.raw[i]??''),fb:fx(fbHTML(it.q,{ok:!!c.res[i]},c.raw[i]??'',it.id))}))},'quiz')}save();render()}
 // ---------- Mock exam (23 Dec 2026) ----------
 // One timed paper under exam conditions: move between questions, flag, change answers, no feedback until it is handed in.
 // MOD.mock {min,secs?:[{n,tot,pick:{strand:count},w}],n?}. secs = the real paper's sections: how many questions come from each strand, w written
@@ -799,7 +823,7 @@ const mkSame=(a,b)=>a.q===b.q||a.kind==='mcq'&&b.kind==='mcq'&&a.show===b.show;
 function mkPaper(sd,used){const r0=Math.random;Math.random=mb32(sd);try{const out=[];mkSecs().forEach((sec,si)=>{const it=[];
   for(const [k,n] of Object.entries(sec.pick)){const ts=shuf(T.filter(t=>t.s===k)),kp=new Set;
     for(let i=0;i<n;i++){const t=ts[i%ts.length],free=t.kp.map((_,j)=>j).filter(j=>!kp.has(t.id+j)),pool=free.length?free:t.kp.map((_,j)=>j);
-      const j=pool[Math.max(R(0,pool.length-1),R(0,pool.length-1))];kp.add(t.id+j);let q;for(let x=0;x<20;x++){q=t.kp[j].g();if(!out.concat(it).some(o=>o.q&&mkSame(o.q,q)))break}it.push({id:t.id,s:k,q,sec:si})}}
+      const j=pool[Math.max(R(0,pool.length-1),R(0,pool.length-1))];kp.add(t.id+j);let q;for(let x=0;x<20;x++){q=(MOD.mock.mc&&t.kp[j].g0||t.kp[j].g)();if(!out.concat(it).some(o=>o.q&&mkSame(o.q,q)))break}it.push({id:t.id,s:k,q,sec:si})}}
   const all=MKW.map((_,i)=>i).filter(i=>sec.pick[MKW[i].s]),fresh=all.filter(i=>!used.includes(i)),wr=[...shuf(fresh),...shuf(all.filter(i=>used.includes(i)))].slice(0,sec.w||0).map(i=>({w:i,s:MKW[i].s,sec:si,m:MKW[i].m.length}));
   // marks: written questions one per point, the rest shared out, with any extra going to worked answers before multiple choice
   const left=sec.tot-wr.reduce((a,x)=>a+x.m,0),b=Math.floor(left/it.length);let ex=left-b*it.length;it.forEach(x=>x.m=b);for(const x of [...it.filter(x=>x.q.kind!=='mcq'),...it.filter(x=>x.q.kind==='mcq')])if(ex-->0)x.m++;
@@ -831,7 +855,7 @@ function mkFinish(){const c=cur;if(c.saved)return;c.saved=1;c.ph='done';c.got=c.
   const n=c.items.filter((it,i)=>c.got[i]>=it.m*(it.w!=null?.5:1)).length,got=c.got.reduce((a,b)=>a+b,0),tot=c.items.reduce((a,x)=>a+x.m,0);
   c.prev=mkLog().filter(l=>l.pc!=null).map(l=>l.pc);addLog('mock',null,n,XP.mockQ*n);Object.assign(S.log.at(-1),{pc:Math.round(got/tot*100),got,tot,w:c.items.filter(x=>x.w!=null).map(x=>x.w)});
   const fx=noTools;
-  pastSave({t0:c.t0,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:c.got[i]===it.m,at:c.over,dt:0,q:it.w!=null?MKW[it.w].q:it.q.q+pastOpts(it.q,c.ans[i]),fb:it.w!=null?mkWritten(it,i):fx(fbHTML(it.q,{ok:c.got[i]===it.m},c.ans[i],it.id))}))},'mock');
+  pastSave({t0:c.t0,rec:c.items.map((it,i)=>({kp:-1,tid:it.id,ok:c.got[i]===it.m,at:c.over,dt:0,...(it.w!=null?{}:{f:ansF(it.q)}),q:it.w!=null?MKW[it.w].q:it.q.q+pastOpts(it.q,c.ans[i]),fb:it.w!=null?mkWritten(it,i):fx(fbHTML(it.q,{ok:c.got[i]===it.m},c.ans[i],it.id))}))},'mock');
   try{localStorage.removeItem(MK_KEY)}catch(e){}save()}
 const mkWritten=(it,i)=>`<p class="mans">${esc(cur.ans[i]||'')||'<span class="note">Left blank</span>'}</p><ul class="mpts">${MKW[it.w].m.map((x,j)=>`<li>${(cur.wm[i]||[])[j]?'✓':'✗'} ${x}</li>`).join('')}</ul>`;
 const mkM=n=>`${n} mark${n===1?'':'s'}`;
@@ -935,6 +959,7 @@ function diagEnd(){S.diag=1;lpDrop('*diag');save();const n=cur.placed;cur={type:
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=cur;
   if(a==='past'){const r=pastAll().find(x=>x.t===+b.dataset.pt);if(r&&(TOP[r.id]||!r.id)){cur={type:'past',rec:r,xp:+b.dataset.px||0,y:window.scrollY};render();window.scrollTo(0,0)}return}
+  if(a==='optsh'){optShow();return}
   if(a==='opt'){document.querySelectorAll('.opt').forEach(o=>o.setAttribute('aria-pressed',o===b?'true':'false'));mkKeep();return}
   if((a==='qnext'||a==='qsub'||a==='pldk'||a==='dknow')&&Date.now()-shownAt<400)return;   // a double tap would skip the next question unseen
   if(c&&ASKS.has(a)&&cantRead(c))return;if(a==='mock'){openMock();return}if(mkClick(a,b))return;if(a==='drill'){startDrill(+b.dataset.d);return}if(a==='phub'||a==='psec'){cur={type:'phub',sec:b.dataset.k||undefined};location.hash='learn';render();window.scrollTo(0,0);return}if(a==='xcheck'||a==='xnext'||a==='xagain'||a==='xstop'){drillAct(a);return}
@@ -964,7 +989,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   if(a==='rles'){const q=c.qs[c.i],id=q.sib||c.id;if(!c.fb){c.dr=readAns(q);q._lv=(q._lv||0)+1;if(q._lv>1)q._les=1}cur={type:'preview',les:1,at:Date.now(),id,exs:lesEx(TOP[id],q),back:c,y:scrollY};render();window.scrollTo(0,0);return}
   if(a==='rdk'){const q=c.qs[c.i];lastRaw=null;prodNote(c,q,false);itemMark(q,false);c.res.push(false);c.lok=false;
     c.fb=fbHTML(q,{ok:false}).replace('<h4>Not quite</h4>','<h4>Here\'s how</h4>');lastRaw=q.kind==='multi'?q.parts.map(()=>''):'';pastRec(c,q.sib?-1:q.rk,q,false);noteMiss('review',q.sib||c.id,q,lastRaw);save();render();return}
-  if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);if(blankMulti(q,v))return;lastRaw=v;if(q.kind!=='multi'&&v===''){cueUp(q);return}const g=grade(q,v);if(!g.ok&&askAgain(q,v))return;const ok=g.ok;prodNote(c,q,ok);itemMark(q,ok);c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g);pastRec(c,q.sib?-1:q.rk,q,ok);if(ok)addLog('q',c.id,1,!c.early&&openXP(c.id)<c.need?XP.reviewQ:0);else{if(g.ok===false)rushed(c,c.tl)}if(!ok)noteMiss('review',q.sib||c.id,q,v);save();render();return}
+  if(a==='rcheck'){const q=c.qs[c.i],v=readAns(q);if(blankMulti(q,v))return;lastRaw=v;if(q.kind!=='multi'&&v===''){cueUp(q);return}const g=grade(q,v);if(!g.ok&&askAgain(q,v))return;const ok=g.ok;prodNote(c,q,ok);itemMark(q,ok);c.res.push(ok);c.lok=ok;c.fb=fbHTML(q,g);pastRec(c,q.sib?-1:q.rk,q,ok);if(ok)addLog('q',c.id,1,!c.early&&openXP(c.id)<c.need?XP.reviewQ:0);else{if(g.ok===false)rushed(c,optAt(q,c.tl))}if(!ok)noteMiss('review',q.sib||c.id,q,v);save();render();return}
   if(a==='rnext'){c.hist.push(qDone(c.i+1,c.qs[c.i],c.fb));c.segs.push(c.lok?'ok':'no');c.fb='';c.i++;c.tl=Date.now();const n=c.res.filter(Boolean).length,w=c.res.length-n;
     const N=c.need||REV_NEED,W=c.wl||REV_NEED;if(n<N&&revMiss(c)<W){if(!c.qs[c.i])c.qs.push(againQ(c)||reviewQ(c,c.i));render();return}
     const h=c.res.filter((x,i)=>x&&hinted(c.qs[i])).length,wq=w||(h?1:0),pass=n>=N,run2=c.res.some((x,i)=>x&&c.res[i+1]),strength=!pass?0:wq===0?1:wq===1?.75:run2?.55:.4;
@@ -996,6 +1021,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 });
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t.tagName==='INPUT'||t.tagName==='TEXTAREA')return;
   if(e.key==='Enter'&&(t===document.body||t.classList.contains('fb'))&&cur?.fb){if(!e.repeat&&Date.now()-shownAt>=(cur.lok===false?2000:400)){const n=document.querySelector('[data-a=lnext],[data-a=rnext],[data-a=dnext],[data-a=dmore],[data-a=xnext]');if(n){e.preventDefault();n.click()}}return}
+  const os=document.querySelector('#run [data-a=optsh]');if(os){if(e.key==='Enter'&&(t===document.body||t===os)){e.preventDefault();if(!e.repeat&&Date.now()-shownAt>=400)optShow()}return}
   const opts=[...document.querySelectorAll('#run .opt:not([disabled])')];if(!opts.length)return;
   if(/^[1-9]$/.test(e.key)){const o=opts[+e.key-1];if(!o)return;e.preventDefault();opts.forEach(x=>x.setAttribute('aria-pressed',x===o?'true':'false'));o.focus();return}
   if(e.key==='Enter'&&(t.classList.contains('opt')||t===document.body)){if(e.repeat||Date.now()-shownAt<400){e.preventDefault();return}if(!document.querySelector('#run .opt[aria-pressed=true]')){e.preventDefault();return}const b=document.querySelector('[data-a=check],[data-a=rcheck],[data-a=qnext],#run .go[data-a=qsub],[data-a=dcheck],[data-a=xcheck],[data-a=plgo],[data-next]');if(b){e.preventDefault();b.click()}}});
@@ -1117,6 +1143,7 @@ function route(){const V=['courses','learn','course','map','plan'],v=V.includes(
 window.addEventListener('hashchange',()=>{if(/^#(course|plan)$/.test(location.hash))scrollTo(0,0);route()});
 
 // ---------- import/export ----------
+optBtn();$('#t-opts').addEventListener('click',()=>{try{localStorage.setItem(OPT_KEY,optNow()?'0':'1')}catch(e){}optBtn()});
 $('#exp').addEventListener('click',async()=>{const j=JSON.stringify(S);try{await navigator.clipboard.writeText(j);syncMsg('Progress copied to the clipboard.')}catch(e){$('#io').hidden=false;$('#io').innerHTML='<p>Copy this:</p><textarea readonly></textarea>';$('#io textarea').value=j}});
 $('#imp').addEventListener('click',()=>{$('#io').hidden=false;$('#io').innerHTML='<p>Paste progress JSON, then press Load:</p><textarea id="impt"></textarea><div class="row"><button class="btn" id="impgo">Load</button></div>';$('#impgo').addEventListener('click',()=>{try{const x=JSON.parse($('#impt').value);if((S.reset||0)>(x.reset||0)){syncMsg('That copy is from before your last reset, so it can\'t be loaded.');return}S=merge(S,normalize(x));save();$('#io').hidden=true;cur=null;route();syncMsg('Progress imported and merged.')}catch(e){syncMsg('That isn\'t valid progress data.')}})});
 $('#reset').addEventListener('click',()=>{$('#io').hidden=false;$('#io').innerHTML='<p>Erase all your progress in <b>'+esc(MOD.header)+'</b> on every device? Your other courses aren\'t affected. This can\'t be undone.</p><div class="row"><button class="btn" id="rsgo">Erase this course</button><button class="btn ghost" id="rsno">Keep it</button></div>';$('#rsno').addEventListener('click',()=>{$('#io').hidden=true});$('#rsgo').addEventListener('click',()=>{const th=S.theme;S=fresh();S.theme=th;S.reset=Date.now();try{localStorage.removeItem(MK_KEY)}catch(e){}save();cur=null;$('#io').hidden=true;route()})});

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hindi Trainer</title>
-<meta name="claude:search" content="An adaptive Hindi course for English speakers who already speak some Hindi: grammar, reading and writing Devanagari, listening and speaking for family conversation, taught with lessons, spaced reviews and quizzes. Similar to Duolingo or Math Academy."><link rel="preload" as="script" href="lib.js?v=c618e3469b"><link rel="preload" as="script" href="courses/hindi.js?v=c618e3469b"><link rel="preload" as="script" href="engine.js?v=c618e3469b">
+<meta name="claude:search" content="An adaptive Hindi course for English speakers who already speak some Hindi: grammar, reading and writing Devanagari, listening and speaking for family conversation, taught with lessons, spaced reviews and quizzes. Similar to Duolingo or Math Academy."><link rel="preload" as="script" href="lib.js?v=082baf5be6"><link rel="preload" as="script" href="courses/hindi.js?v=082baf5be6"><link rel="preload" as="script" href="engine.js?v=082baf5be6">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="preload" as="style" id="fonts">
 <style>
@@ -113,6 +113,7 @@ input[type=text],input[type=number]{font:16px "JetBrains Mono",monospace;padding
 input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--acc)}
 .card>.row:last-child{margin-top:18px}.card>.note{margin:4px 0 10px}
 .parts{display:grid;gap:10px;margin:6px 0 12px}.parts label{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#run :is(.stp.now,.card):has(>[data-a=optsh]) [data-a=rcheck]{display:none}[data-a=optsh]{margin:6px 0 12px}
 .opts{display:grid;gap:8px;margin:6px 0 12px}
 .opt{font:inherit;text-align:left;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
 .opt[aria-pressed=true]{border-color:var(--ink);background:var(--plane)}
@@ -230,7 +231,7 @@ body:has(#v-learn.running:not([hidden])) footer{display:none}
 .cc .when{font-size:14px}.cc .when b{white-space:nowrap}.cc .ft{margin-top:auto;display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
 .cc .ubar{margin-top:2px}.cc .tag{font-size:12px;color:var(--acc)}
 .dtime{font-weight:400;font-size:.85em;opacity:.6;margin-left:4px}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.10.1";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.10.1 \u00b7 1 Jan 2027, 23:55";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const sw=navigator.serviceWorker,ver=()=>{if(sw.controller)sw.controller.postMessage('ver')};sw.addEventListener('message',e=>{if(e.data&&e.data.ver&&e.data.ver!=='hn-c618e3469b'&&window.hnUpdateReady)hnUpdateReady()});sw.addEventListener('controllerchange',ver);ver();const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask();ver()}})}))</script><script src="gistsync.js?v=c618e3469b"></script>
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><style>#hh::after{content:" · v2.11.0";opacity:.65;font-weight:500}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hindi"><meta name="theme-color" content="#c2185b"><script>const OFFLINE_APP=1,APP_VER="v2.11.0 \u00b7 2 Jan 2027, 11:52";if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{const sw=navigator.serviceWorker,ver=()=>{if(sw.controller)sw.controller.postMessage('ver')};sw.addEventListener('message',e=>{if(e.data&&e.data.ver&&e.data.ver!=='hn-082baf5be6'&&window.hnUpdateReady)hnUpdateReady()});sw.addEventListener('controllerchange',ver);ver();const ask=()=>navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage('fill')).catch(()=>{});ask();document.addEventListener('visibilitychange',()=>{if(!document.hidden){reg.update().catch(()=>{});ask();ver()}})}))</script><script src="gistsync.js?v=082baf5be6"></script>
 </head><body>
 <header><h1 id="hh">Exam trainers</h1>
 <div class="meta conly"><span id="countdown"></span><span>XP today <b id="xpday">0</b></span></div>
@@ -268,10 +269,10 @@ body:has(#v-learn.running:not([hidden])) footer{display:none}
 </main>
 
 <footer class="conly"><span id="sync">Loading progress…</span>
-<span class="row"><button class="btn ghost" id="exp">Copy progress</button><button class="btn ghost" id="imp">Import</button><button class="btn ghost" id="reset">Reset</button><button class="btn ghost" id="t-new">What's new</button><a class="btn ghost" id="t-plan" href="#plan">Plan &amp; method</a></span>
+<span class="row"><button class="btn ghost" id="exp">Copy progress</button><button class="btn ghost" id="imp">Import</button><button class="btn ghost" id="reset">Reset</button><button class="btn ghost" id="t-opts"></button><button class="btn ghost" id="t-new">What's new</button><a class="btn ghost" id="t-plan" href="#plan">Plan &amp; method</a></span>
 <div id="io" hidden style="width:100%"></div></footer>
 
 <style>#t-courses{display:none!important}</style>
-<script>const CODEV='?v=c618e3469b';const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
-<script src="hub.js?v=c618e3469b"></script>
+<script>const CODEV='?v=082baf5be6';const COURSES=[{"id": "hindi", "code": "Hindi", "name": "English → Hindi, all four skills", "what": "Goal", "exam": null, "pace": "Self-paced · no deadline", "key": "hindi-ma-v1", "ivl": 1, "doc": "progress/hindi", "file": "courses/hindi.js", "total": 241}];const SOLO=1;</script>
+<script src="hub.js?v=082baf5be6"></script>
 </body></html>
